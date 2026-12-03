@@ -1,0 +1,13 @@
+{
+	"folders": [
+		{
+			"name": "DSC106-Final-Project",
+			"path": "."
+		},
+		{
+			"name": "data",
+			"path": "../../../Downloads/final-project-prototype/data"
+		}
+	],
+	"settings": {}
+}

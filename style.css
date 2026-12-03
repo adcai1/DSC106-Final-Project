@@ -32,10 +32,11 @@ h1 { font-size: 44px; line-height: 1.1; margin: 0 0 10px; letter-spacing: -0.02e
 h2 { font-size: 28px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
 .chapter > p { max-width: 760px; }
 
-.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 20px 0; max-width: 760px; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 20px 0; max-width: 900px; }
 .tile { background: var(--panel); border-radius: 8px; padding: 14px 16px; border-top: 4px solid; }
 .tile .num { font-size: 34px; font-weight: 700; line-height: 1.1; }
 .tile .lab { font-size: 13px; color: var(--ink-2); }
+.tile .desc { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.4; }
 .todo-note, .stub { font-family: var(--sans); font-size: 14px; color: var(--ink-2); background: var(--panel);
   border-left: 3px solid var(--muted); padding: 12px 16px; border-radius: 0 6px 6px 0; max-width: 760px; }
 .stub p { margin: 0; }
@@ -59,32 +60,45 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .summary { font-size: 17px; font-weight: 500; margin: 14px 0 6px; min-height: 2.6em; max-width: 900px; }
 .summary b { color: var(--accent); }
 
-/* column ratio = the two SVG viewBox widths (860 : 230), with no gap, so map and profile share one vertical scale */
-.explorer { display: grid; grid-template-columns: minmax(0, 860fr) minmax(0, 230fr); align-items: end; }
-.profile-head { font-family: var(--sans); font-size: 12px; color: var(--ink-2); padding-left: 3%; }
-.profile-key { display: flex; gap: 10px; margin-top: 2px; }
-.profile-key span { display: inline-flex; align-items: center; gap: 4px; }
-.profile-key i { display: inline-block; width: 14px; border-top: 2px solid; }
-#map, #profile { width: 100%; height: auto; display: block; }
+.map-top { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; }
+.zoom-hint { font-family: var(--sans); font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+.map-wrap { position: relative; }
+#map, #city-map, #cmp-map, #novel-map { width: 100%; height: auto; display: block; }
+#map { cursor: grab; touch-action: none; }
+#map:active { cursor: grabbing; }
+.zoom-btns { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; border: 1px solid var(--rule); border-radius: 7px; overflow: hidden; background: #fff; }
+.zoom-btns button { font: 16px/1 var(--sans); width: 32px; height: 32px; border: 0; border-bottom: 1px solid var(--rule); background: none; cursor: pointer; color: var(--ink-2); }
+.zoom-btns button:last-child { border-bottom: 0; }
+.zoom-btns button:hover { background: var(--panel); }
+.sphere, .graticule, .hover-ring { vector-effect: non-scaling-stroke; }
 .sphere { fill: #eef0f2; stroke: #c9ccd0; }
 .graticule { fill: none; stroke: #fff; stroke-width: 0.6; }
-.cell { stroke: none; }
-.cell.dim { opacity: 0.18; }
-.band-line { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 3 3; fill: none; pointer-events: none; }
+.cell { stroke-width: 0.5; vector-effect: non-scaling-stroke; } /* stroke = fill, hides hairline seams */
 .max-mark { fill: none; stroke: var(--ink); stroke-width: 1.6; pointer-events: none; }
 .max-label { font: 600 12px var(--sans); fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 3.5px; pointer-events: none; }
 .hover-ring { fill: none; stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
 
 .axis text { font: 11px var(--sans); fill: var(--muted); }
 .axis line, .axis path { stroke: var(--rule); }
-.prof-title { font: 600 12px var(--sans); fill: var(--ink-2); }
-.prof-line { fill: none; stroke-linejoin: round; }
-.zero { stroke: var(--muted); stroke-width: 1; }
-.prof-hover { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 3 3; }
-.prof-dot { stroke: #fff; stroke-width: 1.5; }
-.prof-key { font: 11px var(--sans); fill: var(--ink-2); }
+.chart-title { font: 600 12px var(--sans); fill: var(--ink-2); }
 
-.legend { font-size: 12px; color: var(--ink-2); align-self: end; }
+.legend { font-size: 12px; color: var(--ink-2); }
+
+/* section 3: city twin */
+.city-input { font: inherit; font-size: 14px; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 7px; background: #fff; width: 260px; max-width: 100%; }
+.city-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.city-cell { fill: #dcd9d0; }
+.twin-arc { fill: none; stroke-width: 2.5; stroke-linecap: round; }
+.city-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 8px; }
+.city-charts svg { width: 100%; height: auto; display: block; }
+.city-line { fill: none; stroke-linejoin: round; }
+.cmp-tiles { max-width: none; }
+.cmp-tiles .num { font-size: 28px; }
+.line-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+.line-key span { display: inline-flex; align-items: center; gap: 6px; }
+.line-key i { display: inline-block; width: 18px; border-top: 2px solid; }
+.line-key em { font-style: normal; }
+.line-key i.swatch { width: 12px; height: 12px; border: 0; border-radius: 2px; }
 .legend svg { overflow: visible; }
 .legend text { font: 11px var(--sans); fill: var(--ink-2); }
 .caption { font-size: 12px; color: var(--muted); margin: 6px 0 0; max-width: 900px; }
@@ -102,8 +116,7 @@ footer { margin-top: 56px; font-size: 12px; color: var(--muted); border-top: 1px
 @media (max-width: 820px) {
   h1 { font-size: 32px; }
   .hook-line { font-size: 22px; }
-  .explorer { grid-template-columns: minmax(0, 860fr) minmax(0, 230fr); }
-  .profile-head { font-size: 10px; }
+  .city-charts { grid-template-columns: 1fr; }
   .seg.months { flex-wrap: wrap; }
   .control-month { flex-wrap: wrap; }
   .tiles { grid-template-columns: 1fr; }

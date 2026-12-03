@@ -1,43 +1,56 @@
-// Prototype: uneven warming explorer (D3 v7).
-// Data: data/twins.json (CMIP6 GFDL-ESM4 monthly climatologies on 2-degree land cells), data/places.json (Natural Earth).
+// Uneven warming explorer + climate-twin lookup (D3 v7).
+// Data: data/twins.json (CMIP6 GFDL-ESM4 monthly climatologies on 2-degree land cells; twins from scripts/match.py),
+// data/places.json (Natural Earth). All data stays in °C / km / mm per day; conversion happens only for display.
 
 const SCEN = ['ssp126', 'ssp245', 'ssp585'];
 const SCEN_INFO = {
-  ssp126: { word: 'low', code: 'SSP1-2.6', color: '#2b6f6b' },
-  ssp245: { word: 'middle', code: 'SSP2-4.5', color: '#c98b2b' },
-  ssp585: { word: 'high', code: 'SSP5-8.5', color: '#a8322d' },
+  ssp126: { word: 'low', code: 'SSP1-2.6', color: '#2b6f6b',
+    desc: 'The world cuts emissions steeply, reaching net zero CO₂ after 2050. Close to the Paris Agreement goal.' },
+  ssp245: { word: 'middle', code: 'SSP2-4.5', color: '#c98b2b',
+    desc: 'Emissions stay near today’s level until mid-century, then fall slowly, without reaching net zero by 2100.' },
+  ssp585: { word: 'high', code: 'SSP5-8.5', color: '#a8322d',
+    desc: 'Fast, fossil-fuel-driven growth: CO₂ emissions roughly double by 2050. A high-end, worst-case path.' },
 };
 const MONTH_SHORT = ['Year', 'J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const MONTH_LONG = ['the year as a whole', 'January', 'February', 'March', 'April', 'May', 'June', 'July',
   'August', 'September', 'October', 'November', 'December'];
 const P_FLOOR = 0.1; // mm/day: baseline floor so % change in near-zero-rain months does not explode
 
-// Fixed color domains so colors mean the same thing in every scenario and month.
+const UNITS = {
+  us: { T: '°F', t: c => c * 9 / 5 + 32, dt: c => c * 9 / 5, D: 'mi', d: km => km * 0.621371,
+    R: 'in/month', r: mm => mm * 30.44 / 25.4, rf: '.1f', tTicks: [-5, 0, 5, 10, 15, 20] },
+  si: { T: '°C', t: c => c, dt: c => c, D: 'km', d: km => km,
+    R: 'mm/day', r: mm => mm, rf: '.2f', tTicks: [-3, 0, 3, 6, 9, 12] },
+};
+const U = () => UNITS[state.u];
+const fT = c => d3.format('.1f')(U().t(c)) + U().T;     // a temperature
+const fdT = c => d3.format('+.1f')(U().dt(c)) + U().T;  // a temperature change
+const fD = km => Math.round(U().d(km)).toLocaleString() + ' ' + U().D;
+const fR = mm => d3.format(U().rf)(U().r(mm)) + ' ' + U().R;
+
+// Fixed color domains (in °C and %) so colors mean the same thing in every scenario, month and unit.
 const VARS = {
   T: {
-    name: 'temperature', unit: '°C', fmt: d3.format('+.1f'),
+    name: 'temperature', fmt: fdT,
     color: d3.scaleDiverging([-3, 0, 12], t => d3.interpolateRdBu(1 - t)).clamp(true),
-    ticks: [-3, 0, 3, 6, 9, 12], tickFmt: v => (v > 0 ? '+' : '') + v + (v === 12 ? '+' : ''),
-    legend: 'Change in average temperature, 2081–2100 vs 1995–2014 (°C)',
+    legend: () => `Change in average temperature, 2081–2100 vs 1995–2014 (${U().T})`,
   },
   P: {
-    name: 'rainfall', unit: '%', fmt: v => d3.format('+.0f')(v) + '%',
+    name: 'rainfall', fmt: v => d3.format('+.0f')(v) + '%',
     color: d3.scaleDiverging([-75, 0, 75], d3.interpolateBrBG).clamp(true),
-    ticks: [-75, -50, -25, 0, 25, 50, 75], tickFmt: v => (v > 0 ? '+' : '') + v + '%',
-    legend: 'Change in average precipitation, 2081–2100 vs 1995–2014 (%, clipped at ±75%)',
+    ticks: [-75, -50, -25, 0, 25, 50, 75],
+    legend: () => 'Change in average precipitation, 2081–2100 vs 1995–2014 (%, clipped at ±75%)',
   },
 };
 
-const state = { v: 'T', s: 'ssp585', m: 0, hoverLat: null, playing: null };
-let D, PLACES, cells, rows, cellSel, ctx = {};
+const state = { v: 'T', s: 'ssp585', m: 0, playing: null, city: null, cs: 'ssp585', ns: 'ssp585', u: 'us' };
+let D, PLACES, cells, cellSel, ctx = {};
 const cache = new Map();
 
 // ---------- layout ----------
 const MW = 860, MH = 430;
 const projection = d3.geoEqualEarth().fitExtent([[6, 6], [MW - 6, MH - 6]], { type: 'Sphere' });
 const geoPath = d3.geoPath(projection);
-const yOfLat = lat => projection([0, lat])[1];      // shared vertical scale for map and profile
-const PW = 230, PM = { l: 34, r: 12 };
 const tooltip = d3.select('#tooltip');
 
 Promise.all([d3.json('data/twins.json'), d3.json('data/places.json')]).then(([twins, places]) => {
@@ -45,17 +58,26 @@ Promise.all([d3.json('data/twins.json'), d3.json('data/places.json')]).then(([tw
   PLACES = places.rows.map(([name, country, lat, lon, pop]) => ({ name, country, lat, lon, pop }))
     .filter(p => p.pop >= 100000);
   cells = D.cells.map(([lat, lon], i) => ({ i, lat, lon, w: Math.cos(lat * Math.PI / 180) }));
-  rows = d3.groups(cells, c => c.lat).map(([lat, cs]) => ({ lat, cells: cs }))
-    .filter(r => r.cells.length >= 3).sort((a, b) => b.lat - a.lat);
-  buildTiles();
+  d3.selectAll('button[data-s]').attr('title', function () { return SCEN_INFO[this.dataset.s].desc; });
   buildMap();
-  buildProfile();
   buildControls();
-  render(false);
+  buildCity();
+  buildNovel();
+  refresh();
 }).catch(err => {
   d3.select('#summary').text('Could not load the data: ' + err.message);
   console.error(err);
 });
+
+// Redraw everything that shows units (called on load and on unit change).
+function refresh() {
+  d3.selectAll('#unit-seg button').attr('aria-pressed', function () { return this.dataset.u === state.u; });
+  drawHook();
+  drawTiles();
+  render(false);
+  drawCity();
+  drawNovel();
+}
 
 // ---------- data ----------
 const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
@@ -80,11 +102,6 @@ function weightedMean(vals, subset) {
   return s / w;
 }
 
-function rowMeans(v, s, m) {
-  const vals = values(v, s, m);
-  return rows.map(r => ({ lat: r.lat, val: mean(r.cells.map(c => vals[c.i])) }));
-}
-
 function placeName(c) {
   let best = null, bestD = Infinity;
   for (const p of PLACES) {
@@ -97,13 +114,37 @@ function placeName(c) {
   return best ? { title: `near ${best.name}, ${best.country}`, ll } : { title: ll, ll: '' };
 }
 
-// ---------- section 1: tiles ----------
-function buildTiles() {
+// Pins with labels on a static (unzoomed) map.
+function drawPins(sel, pins) {
+  sel.selectAll('g').data(pins)
+    .join(enter => { const g = enter.append('g'); g.append('circle').attr('r', 6); g.append('text').attr('class', 'max-label'); return g; })
+    .each(function (d) {
+      const [x, y] = projection(d.ll), right = x < MW * 0.7;
+      const g = d3.select(this);
+      g.select('circle').attr('cx', x).attr('cy', y).attr('fill', d.fill).attr('stroke', '#fff').attr('stroke-width', 2);
+      g.select('text').attr('x', x + (right ? 10 : -10)).attr('y', y + 4).attr('text-anchor', right ? 'start' : 'end').text(d.label);
+    });
+}
+
+// ---------- hook + section 1 ----------
+function drawHook() {
+  const sd = PLACES.find(p => p.name === 'San Diego' && p.country === 'United States');
+  const r = twinFor(sd, 'ssp585');
+  const about = Math.round(U().d(r.km) / 100) * 100;
+  d3.select('#hook-line').html(`Under high emissions, San Diego’s climate in 2100 already exists today: ` +
+    `<strong>about ${about.toLocaleString()} ${U().D === 'mi' ? 'miles' : 'km'} away, ${r.twinName}.</strong>`);
+}
+
+function drawTiles() {
   const data = SCEN.map(s => ({ s, val: weightedMean(values('T', s, 0), cells) }));
-  const t = d3.select('#tiles').selectAll('div').data(data).join('div').attr('class', 'tile')
-    .style('border-top-color', d => SCEN_INFO[d.s].color);
-  t.append('div').attr('class', 'num').text(d => d3.format('+.1f')(d.val) + '°C');
-  t.append('div').attr('class', 'lab').text(d => `${SCEN_INFO[d.s].word} emissions (${SCEN_INFO[d.s].code})`);
+  const t = d3.select('#tiles').selectAll('div.tile').data(data).join(enter => {
+    const d = enter.append('div').attr('class', 'tile');
+    d.append('div').attr('class', 'num'); d.append('div').attr('class', 'lab'); d.append('div').attr('class', 'desc');
+    return d;
+  }).style('border-top-color', d => SCEN_INFO[d.s].color);
+  t.select('.num').text(d => fdT(d.val));
+  t.select('.lab').html(d => `<b>${SCEN_INFO[d.s].word} emissions</b> (${SCEN_INFO[d.s].code})`);
+  t.select('.desc').text(d => SCEN_INFO[d.s].desc);
 }
 
 // ---------- section 2: map ----------
@@ -114,110 +155,42 @@ function cellPath(c) {
   return 'M' + pts.map(p => p.map(n => n.toFixed(1)).join(',')).join('L') + 'Z';
 }
 
+// Gray land + sphere background for the static maps.
+function baseMap(sel, cls = 'city-cell') {
+  const svg = d3.select(sel).attr('viewBox', [0, 0, MW, MH]);
+  svg.append('path').attr('class', 'sphere').attr('d', geoPath({ type: 'Sphere' }));
+  const cs = svg.append('g').selectAll('path').data(cells).join('path').attr('class', cls).attr('d', cellPath);
+  return { svg, cs };
+}
+
 function buildMap() {
   const svg = d3.select('#map').attr('viewBox', [0, 0, MW, MH]);
-  svg.append('path').attr('class', 'sphere').attr('d', geoPath({ type: 'Sphere' }));
-  svg.append('path').attr('class', 'graticule').attr('d', geoPath(d3.geoGraticule10()));
-  cellSel = svg.append('g').selectAll('path').data(cells).join('path')
+  const g = svg.append('g');
+  g.append('path').attr('class', 'sphere').attr('d', geoPath({ type: 'Sphere' }));
+  g.append('path').attr('class', 'graticule').attr('d', geoPath(d3.geoGraticule10()));
+  cellSel = g.append('g').selectAll('path').data(cells).join('path')
     .attr('class', 'cell').attr('d', cellPath)
     .on('mousemove', (e, c) => hoverCell(e, c))
-    .on('mouseleave', () => { tooltip.attr('hidden', true); ctx.hoverRing.attr('d', null); setHoverLat(null); });
-  ctx.bandG = svg.append('g');
-  ctx.maxG = svg.append('g');
-  ctx.hoverRing = svg.append('path').attr('class', 'hover-ring');
-}
+    .on('mouseleave', () => { tooltip.attr('hidden', true); ctx.hoverRing.attr('d', null); });
+  ctx.hoverRing = g.append('path').attr('class', 'hover-ring');
+  ctx.maxG = svg.append('g'); // outside the zoom group so the label keeps its size
 
-function parallel(lat) {
-  return geoPath({ type: 'LineString', coordinates: d3.range(-180, 180.1, 2).map(lon => [lon, lat]) });
-}
-
-// ---------- section 2: latitude profile ----------
-function buildProfile() {
-  const svg = d3.select('#profile').attr('viewBox', [0, 0, PW, MH]);
-  ctx.px = d3.scaleLinear().range([PM.l, PW - PM.r]);
-  ctx.profDomain = {};
-  for (const v of ['T', 'P']) {
-    let lo = 0, hi = 0;
-    for (const s of SCEN) for (let m = 0; m <= 12; m++) for (const r of rowMeans(v, s, m)) {
-      lo = Math.min(lo, r.val); hi = Math.max(hi, r.val);
-    }
-    ctx.profDomain[v] = d3.nice(lo, hi, 5);
-  }
-  ctx.pAxis = svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${MH - 22})`);
-  // Latitude ticks placed with the map's own projection (Equal Earth y is not linear in latitude).
-  const lt = svg.append('g').attr('class', 'axis').selectAll('g').data([-40, -20, 0, 20, 40, 60, 80]).join('g')
-    .attr('transform', d => `translate(${PM.l},${yOfLat(d)})`);
-  lt.append('line').attr('x1', -3).attr('x2', 0);
-  lt.append('text').attr('x', -5).attr('dy', '0.32em').attr('text-anchor', 'end')
-    .text(d => d === 0 ? 'Eq' : Math.abs(d) + '°' + (d > 0 ? 'N' : 'S'));
-  ctx.zero = svg.append('line').attr('class', 'zero');
-  ctx.pLines = svg.append('g');
-  ctx.pHover = svg.append('g').style('display', 'none');
-  ctx.pHover.append('line').attr('class', 'prof-hover');
-  ctx.pHover.append('circle').attr('class', 'prof-dot').attr('r', 4.5);
-  ctx.pHoverText = ctx.pHover.append('text').attr('class', 'max-label').attr('dy', -8);
-
-  svg.append('rect').attr('x', 0).attr('y', yOfLat(85)).attr('width', PW).attr('height', yOfLat(-55) - yOfLat(85))
-    .attr('fill', 'transparent')
-    .on('mousemove', e => {
-      const y = d3.pointer(e)[1];
-      const r = d3.least(rows, r => Math.abs(yOfLat(r.lat) - y));
-      setHoverLat(r.lat);
-    })
-    .on('mouseleave', () => setHoverLat(null));
-}
-
-function drawProfile(animate) {
-  const V = VARS[state.v];
-  ctx.px.domain(ctx.profDomain[state.v]);
-  const ticks = state.v === 'P' ? [-50, 0, 50, 100] : [0, 5, 10];
-  ctx.pAxis.call(d3.axisBottom(ctx.px).tickValues(ticks.filter(t => t >= ctx.px.domain()[0] && t <= ctx.px.domain()[1]))
-    .tickFormat(v => (v > 0 ? '+' : '') + v + (state.v === 'P' ? '%' : '°')).tickSize(3))
-    .call(g => g.select('.domain').remove());
-  ctx.zero.attr('x1', ctx.px(0)).attr('x2', ctx.px(0)).attr('y1', yOfLat(85)).attr('y2', yOfLat(-55));
-  const line = d3.line().x(d => ctx.px(d.val)).y(d => yOfLat(d.lat)).curve(d3.curveMonotoneY);
-  const data = SCEN.map(s => ({ s, pts: rowMeans(state.v, s, state.m) }));
-  ctx.pLines.selectAll('path').data(data, d => d.s).join('path')
-    .attr('class', 'prof-line')
-    .attr('stroke', d => SCEN_INFO[d.s].color)
-    .attr('stroke-width', d => d.s === state.s ? 2.6 : 1.2)
-    .attr('stroke-opacity', d => d.s === state.s ? 1 : 0.45)
-    .sort((a, b) => (a.s === state.s) - (b.s === state.s))
-    .transition().duration(animate ? 450 : 0)
-    .attr('d', d => line(d.pts));
-  const key = d3.select('#profile-key').selectAll('span').data(SCEN).join(enter => {
-    const k = enter.append('span'); k.append('i'); k.append('em'); return k;
-  });
-  key.select('i').style('border-top-color', d => SCEN_INFO[d].color).style('border-top-width', d => d === state.s ? '3px' : '1px');
-  key.select('em').style('font-style', 'normal').style('font-weight', d => d === state.s ? 600 : 400).text(d => SCEN_INFO[d].word);
-  drawProfileHover();
-}
-
-function drawProfileHover() {
-  if (state.hoverLat == null) { ctx.pHover.style('display', 'none'); return; }
-  const r = rowMeans(state.v, state.s, state.m).find(d => d.lat === state.hoverLat);
-  if (!r) return;
-  const y = yOfLat(r.lat), x = ctx.px(r.val);
-  ctx.pHover.style('display', null);
-  ctx.pHover.select('line').attr('x1', PM.l).attr('x2', PW - PM.r).attr('y1', y).attr('y2', y);
-  ctx.pHover.select('circle').attr('cx', x).attr('cy', y).attr('fill', SCEN_INFO[state.s].color);
-  ctx.pHoverText.attr('x', Math.min(x, PW - 60)).attr('y', y)
-    .attr('text-anchor', 'middle').text(VARS[state.v].fmt(r.val));
-}
-
-function setHoverLat(lat) {
-  state.hoverLat = lat;
-  cellSel.classed('dim', c => lat != null && c.lat !== lat);
-  ctx.bandG.selectAll('path').data(lat == null ? [] : [lat - 1, lat + 1]).join('path')
-    .attr('class', 'band-line').attr('d', parallel);
-  drawProfileHover();
+  ctx.zt = d3.zoomIdentity;
+  const zoom = d3.zoom().scaleExtent([1, 8]).translateExtent([[0, 0], [MW, MH]])
+    // Wheel only zooms with Ctrl/Cmd held (trackpad pinch sends ctrlKey), so the page still scrolls normally.
+    .filter(e => (e.type === 'wheel' ? e.ctrlKey || e.metaKey : !e.button))
+    .on('zoom', e => { ctx.zt = e.transform; g.attr('transform', e.transform); positionMaxMark(); });
+  svg.call(zoom);
+  const go = f => svg.transition().duration(350).call(f);
+  d3.select('#zoom-in').on('click', () => go(s => zoom.scaleBy(s, 2)));
+  d3.select('#zoom-out').on('click', () => go(s => zoom.scaleBy(s, 0.5)));
+  d3.select('#zoom-reset').on('click', () => go(s => zoom.transform(s, d3.zoomIdentity)));
 }
 
 // ---------- rendering ----------
 function render(animate) {
   const V = VARS[state.v], vals = values(state.v, state.s, state.m);
-  cellSel.transition().duration(animate ? 450 : 0).attr('fill', c => V.color(vals[c.i]));
-  drawProfile(animate);
+  cellSel.transition().duration(animate ? 450 : 0).attr('fill', c => V.color(vals[c.i])).attr('stroke', c => V.color(vals[c.i]));
   drawLegend();
   drawMaxMark(vals);
   drawSummary(vals);
@@ -226,7 +199,7 @@ function render(animate) {
     `colored by its change between the 1995–2014 and 2081–2100 averages` +
     (state.v === 'P' ? `. Percent change uses a ${P_FLOOR} mm/day floor on the baseline so very dry months do not explode, ` +
       `and the "largest change" marker only considers places with at least 1 mm/day today. ` : '. ') +
-    `The profile on the right averages each row of cells, on the same vertical scale as the map. Model: ${D.model} (${D.member}).`);
+    `Model: ${D.model} (${D.member}).`);
   d3.selectAll('#var-seg button').attr('aria-pressed', function () { return this.dataset.v === state.v; });
   d3.selectAll('#scen-seg button').attr('aria-pressed', function () { return this.dataset.s === state.s; });
   d3.selectAll('#month-seg button').attr('aria-pressed', function () { return +this.dataset.m === state.m; });
@@ -238,15 +211,21 @@ function drawMaxMark(vals) {
   const ok = i => state.v === 'T' || (state.m === 0 ? mean(base[i]) : base[i][state.m - 1]) >= 1;
   let k = -1;
   for (let i = 0; i < vals.length; i++) if (ok(i) && (k < 0 || Math.abs(vals[i]) > Math.abs(vals[k]))) k = i;
-  const c = cells[k], [x, y] = projection([c.lon, c.lat]);
-  const right = x < MW * 0.7;
+  ctx.maxXY = projection([cells[k].lon, cells[k].lat]);
   const g = ctx.maxG.selectAll('g').data([0]).join(enter => {
     const g = enter.append('g'); g.append('circle').attr('class', 'max-mark').attr('r', 9);
     g.append('text').attr('class', 'max-label'); return g;
   });
+  g.select('text').text(`Largest change: ${VARS[state.v].fmt(vals[k])}`);
+  positionMaxMark();
+}
+
+function positionMaxMark() {
+  if (!ctx.maxXY) return;
+  const [x, y] = ctx.zt.apply(ctx.maxXY), right = x < MW * 0.7;
+  const g = ctx.maxG.select('g');
   g.select('circle').attr('cx', x).attr('cy', y);
-  g.select('text').attr('x', x + (right ? 13 : -13)).attr('y', y + 4).attr('text-anchor', right ? 'start' : 'end')
-    .text(`Largest change: ${VARS[state.v].fmt(vals[k])}${state.v === 'T' ? '°C' : ''}`);
+  g.select('text').attr('x', x + (right ? 13 : -13)).attr('y', y + 4).attr('text-anchor', right ? 'start' : 'end');
 }
 
 function drawSummary(vals) {
@@ -257,8 +236,8 @@ function drawSummary(vals) {
     const north = weightedMean(vals, cells.filter(c => c.lat >= 60));
     const trop = weightedMean(vals, cells.filter(c => Math.abs(c.lat) < 20));
     const all = weightedMean(vals, cells);
-    html = `${when} under ${path}, land warms <b>${VARS.T.fmt(all)}°C</b> on average. North of 60°N it warms ` +
-      `<b>${VARS.T.fmt(north)}°C</b>, ${d3.format('.1f')(north / trop)}× the tropics (${VARS.T.fmt(trop)}°C).`;
+    html = `${when} under ${path}, land warms <b>${fdT(all)}</b> on average. North of 60°N it warms ` +
+      `<b>${fdT(north)}</b>, ${d3.format('.1f')(north / trop)}× the tropics (${fdT(trop)}).`;
   } else {
     let wet = 0, dry = 0, w = 0;
     for (const c of cells) { w += c.w; if (vals[c.i] > 10) wet += c.w; else if (vals[c.i] < -10) dry += c.w; }
@@ -271,10 +250,11 @@ function drawSummary(vals) {
 function drawLegend() {
   const V = VARS[state.v], w = 320, h = 10;
   const [lo, , hi] = V.color.domain();
-  const x = d3.scaleLinear().domain([lo, hi]).range([0, w]);
+  const conv = state.v === 'T' ? U().dt : v => v; // color domain is °C; axis shows display units
+  const x = d3.scaleLinear().domain([conv(lo), conv(hi)]).range([0, w]);
   const svg = d3.select('#legend').selectAll('svg').data([0]).join('svg').attr('viewBox', [-14, 0, w + 34, 46])
     .attr('width', w + 34).attr('height', 46).style('max-width', '100%');
-  svg.selectAll('text.lt').data([0]).join('text').attr('class', 'lt').attr('x', 0).attr('y', 11).text(V.legend);
+  svg.selectAll('text.lt').data([0]).join('text').attr('class', 'lt').attr('x', 0).attr('y', 11).text(V.legend());
   const grad = svg.selectAll('defs').data([0]).join('defs').selectAll('linearGradient').data([0]).join('linearGradient')
     .attr('id', 'lg');
   grad.selectAll('stop').data(d3.range(0, 1.001, 0.05)).join('stop')
@@ -282,7 +262,8 @@ function drawLegend() {
   svg.selectAll('rect').data([0]).join('rect').attr('x', 0).attr('y', 17).attr('width', w).attr('height', h)
     .attr('fill', 'url(#lg)');
   svg.selectAll('g.ax').data([0]).join('g').attr('class', 'ax axis').attr('transform', `translate(0,${17 + h})`)
-    .call(d3.axisBottom(x).tickValues(V.ticks).tickFormat(V.tickFmt).tickSize(3))
+    .call(d3.axisBottom(x).tickValues(state.v === 'T' ? U().tTicks : V.ticks)
+      .tickFormat(v => (v > 0 ? '+' : '') + v + (state.v === 'P' ? '%' : '')).tickSize(3))
     .call(g => g.select('.domain').remove());
 }
 
@@ -291,23 +272,22 @@ function hoverCell(e, c) {
   const now = D.present_clim[state.v][c.i], fut = D.scenarios[state.s][state.v][c.i];
   const a = state.m === 0 ? mean(now) : now[state.m - 1], b = state.m === 0 ? mean(fut) : fut[state.m - 1];
   const nm = placeName(c);
-  const f = state.v === 'T' ? v => d3.format('.1f')(v) + '°C' : v => d3.format('.2f')(v) + ' mm/day';
-  tooltip.attr('hidden', null)
-    .style('left', Math.min(e.clientX + 14, window.innerWidth - 285) + 'px')
-    .style('top', (e.clientY + 14) + 'px')
-    .html(`<b>${nm.title}</b>${nm.ll ? `<br><span style="color:#7d7a70">${nm.ll}</span>` : ''}` +
-      `<br><span class="big">${V.fmt(vals[c.i])}${state.v === 'T' ? '°C' : ''}</span> ${V.name}, ${state.m === 0 ? 'annual' : MONTH_LONG[state.m]}` +
-      `<br>${f(a)} today → ${f(b)} in 2081–2100 (${SCEN_INFO[state.s].word})`);
+  const f = state.v === 'T' ? fT : fR;
+  showTip(e, `<b>${nm.title}</b>${nm.ll ? `<br><span style="color:#7d7a70">${nm.ll}</span>` : ''}` +
+    `<br><span class="big">${V.fmt(vals[c.i])}</span> ${V.name}, ${state.m === 0 ? 'annual' : MONTH_LONG[state.m]}` +
+    `<br>${f(a)} today → ${f(b)} in 2081–2100 (${SCEN_INFO[state.s].word})`);
   ctx.hoverRing.attr('d', cellPath(c));
-  if (state.hoverLat !== c.lat) {
-    state.hoverLat = c.lat;
-    ctx.bandG.selectAll('path').remove();
-    drawProfileHover();
-  }
+}
+
+function showTip(e, html) {
+  tooltip.attr('hidden', null).html(html)
+    .style('left', Math.min(e.clientX + 14, window.innerWidth - 285) + 'px')
+    .style('top', (e.clientY + 14) + 'px');
 }
 
 // ---------- controls ----------
 function buildControls() {
+  d3.selectAll('#unit-seg button').on('click', function () { state.u = this.dataset.u; refresh(); });
   d3.selectAll('#var-seg button').on('click', function () { state.v = this.dataset.v; render(true); });
   d3.selectAll('#scen-seg button').on('click', function () { state.s = this.dataset.s; render(true); });
   d3.select('#month-seg').selectAll('button').data(d3.range(13)).join('button')
@@ -328,4 +308,184 @@ function stop() {
   if (state.playing) state.playing.stop();
   state.playing = null;
   d3.select('#play').attr('aria-pressed', false).html('&#9654; Play');
+}
+
+// ---------- section 3: your city's climate twin ----------
+function buildCity() {
+  const byLabel = new Map();
+  for (const p of PLACES) { const k = `${p.name}, ${p.country}`; if (!byLabel.has(k)) byLabel.set(k, p); } // rows are largest-first
+  d3.select('#city-list').selectAll('option').data([...byLabel.keys()]).join('option').attr('value', d => d);
+
+  const city = baseMap('#city-map').svg;
+  ctx.arc = city.append('path').attr('class', 'twin-arc');
+  ctx.pins = city.append('g');
+  const cmp = baseMap('#cmp-map').svg;
+  ctx.cmpArcs = cmp.append('g');
+  ctx.cmpPins = cmp.append('g');
+
+  d3.select('#city-input').on('input change', function () {
+    const p = byLabel.get(this.value.trim());
+    if (p) { state.city = p; drawCity(); }
+  });
+  d3.selectAll('#city-scen-seg button').on('click', function () { state.cs = this.dataset.s; drawCity(); });
+
+  state.city = byLabel.get('San Diego, United States') || PLACES[0];
+  d3.select('#city-input').property('value', `${state.city.name}, ${state.city.country}`);
+}
+
+// Nearest land cell to a place, and its present-day twin under scenario s. offGrid: city too far from any land cell.
+function twinFor(p, s) {
+  const S = D.scenarios[s];
+  const home = d3.least(cells, c => d3.geoDistance([c.lon, c.lat], [p.lon, p.lat]));
+  const offGrid = d3.geoDistance([home.lon, home.lat], [p.lon, p.lat]) * 6371 > 300; // small islands are not on the 2° grid
+  const twin = cells[S.twin[home.i]];
+  return { s, home, offGrid, twin, km: S.km[home.i], novel: S.dist[home.i] > D.novel_threshold, twinName: placeName(twin).title };
+}
+const offGridMsg = p => `<b>${p.name}</b> is too far from our 2° land grid to match (small islands are not covered). Try a nearby mainland city.`;
+
+function drawCity() {
+  const p = state.city, S = D.scenarios[state.cs], col = SCEN_INFO[state.cs].color;
+  d3.selectAll('#city-scen-seg button').attr('aria-pressed', function () { return this.dataset.s === state.cs; });
+  drawCompare();
+  const { home, offGrid, twin, km, novel, twinName } = twinFor(p, state.cs);
+  if (offGrid) {
+    d3.select('#city-summary').html(offGridMsg(p));
+    ctx.arc.attr('d', null); ctx.pins.selectAll('g').remove();
+    d3.selectAll('#city-T, #city-P').selectAll('path.city-line').attr('d', null);
+    return;
+  }
+
+  const tNow = mean(D.present_clim.T[home.i]), tFut = mean(S.T[home.i]);
+  const pNow = mean(D.present_clim.P[home.i]), pFut = mean(S.P[home.i]);
+  const path = `<b>${SCEN_INFO[state.cs].word}</b> emissions`;
+  const change = ` Its average temperature goes from ${fT(tNow)} to <b>${fT(tFut)}</b>, ` +
+    `and yearly rainfall changes by <b>${d3.format('+.0%')(pFut / pNow - 1)}</b>.`;
+  d3.select('#city-summary').html((novel
+    ? `Under ${path}, no place on Earth today has a climate like <b>${p.name}</b>'s in 2081–2100. ` +
+      `The closest is ${twinName}, ${fD(km)} away, and it is still a poor match.`
+    : km < 250 // the twin is the home cell or its neighbor
+      ? `Under ${path}, the best match for <b>${p.name}</b>’s 2081–2100 climate is still close to home: no other place on Earth today fits better.`
+      : `Under ${path}, <b>${p.name}</b> in 2081–2100 would feel most like the area <b>${twinName}</b> does today, ` +
+        `<b>${fD(km)}</b> away.`) + change);
+
+  const a = [home.lon, home.lat], b = [twin.lon, twin.lat];
+  ctx.arc.attr('d', geoPath({ type: 'LineString', coordinates: [a, b] })).attr('stroke', col)
+    .attr('stroke-dasharray', novel ? '5 4' : null);
+  drawPins(ctx.pins, [{ ll: a, label: p.name, fill: '#16150f' }, { ll: b, label: twinName.replace(/^near /, ''), fill: col }]);
+
+  const series = v => {
+    const cv = v === 'T' ? U().t : U().r;
+    return [
+      { key: `${p.name} today`, vals: D.present_clim[v][home.i].map(cv), stroke: '#7d7a70' },
+      { key: `${p.name} 2081–2100`, vals: S[v][home.i].map(cv), stroke: col, width: 3 },
+      { key: `${twinName.replace(/^near /, '')} today`, vals: D.present_clim[v][twin.i].map(cv), stroke: col, dash: '5 4' },
+    ];
+  };
+  d3.select('#city-key').selectAll('span').data(series('T')).join(enter => {
+    const k = enter.append('span'); k.append('i'); k.append('em'); return k;
+  }).call(k => {
+    k.select('i').style('border-top-color', d => d.stroke).style('border-top-style', d => d.dash ? 'dashed' : 'solid')
+      .style('border-top-width', d => (d.width || 2) + 'px');
+    k.select('em').text(d => d.key);
+  });
+  drawCityChart('#city-T', `Temperature (${U().T})`, series('T'), false);
+  drawCityChart('#city-P', `Rainfall (${U().R})`, series('P'), true);
+}
+
+function drawCityChart(sel, title, series, fromZero) {
+  const W = 420, H = 210, M = { t: 26, r: 12, b: 22, l: 36 };
+  const svg = d3.select(sel).attr('viewBox', [0, 0, W, H]);
+  const x = d3.scalePoint(d3.range(12), [M.l, W - M.r]);
+  const ext = d3.extent(series.flatMap(s => s.vals));
+  const y = d3.scaleLinear([fromZero ? 0 : ext[0], ext[1]], [H - M.b, M.t]).nice();
+  svg.selectAll('text.ct').data([0]).join('text').attr('class', 'ct chart-title').attr('x', M.l).attr('y', 14).text(title);
+  svg.selectAll('g.xa').data([0]).join('g').attr('class', 'xa axis').attr('transform', `translate(0,${H - M.b})`)
+    .call(d3.axisBottom(x).tickFormat(i => MONTH_SHORT[i + 1]).tickSize(3)).call(g => g.select('.domain').remove());
+  svg.selectAll('g.ya').data([0]).join('g').attr('class', 'ya axis').attr('transform', `translate(${M.l},0)`)
+    .call(d3.axisLeft(y).ticks(4).tickSize(3)).call(g => g.select('.domain').remove());
+  const line = d3.line().x((d, i) => x(i)).y(d => y(d)).curve(d3.curveMonotoneX);
+  svg.selectAll('path.city-line').data(series, (d, i) => i).join('path').attr('class', 'city-line')
+    .attr('stroke', d => d.stroke).attr('stroke-width', d => d.width || 2).attr('stroke-dasharray', d => d.dash || null)
+    .transition().duration(450).attr('d', d => line(d.vals));
+}
+
+// ---------- section 4: climates with no match today ----------
+function buildNovel() {
+  ctx.novelCells = baseMap('#novel-map', 'novel-cell').cs
+    .on('mousemove', (e, c) => {
+      const S = D.scenarios[state.ns], tw = cells[S.twin[c.i]], novel = S.dist[c.i] > D.novel_threshold;
+      showTip(e, `<b>${placeName(c).title}</b><br>` +
+        (novel ? '<span class="big">No good match today</span><br>Closest: ' : 'Best match today: ') +
+        `${placeName(tw).title}, ${fD(S.km[c.i])} away` +
+        `<br>Typical monthly mismatch: ${d3.format('.1f')(U().dt(S.dist[c.i]))}${U().T}-equivalent`);
+    })
+    .on('mouseleave', () => tooltip.attr('hidden', true));
+  d3.selectAll('#novel-scen-seg button').on('click', function () { state.ns = this.dataset.s; drawNovel(); });
+  // Hottest value of each calendar month anywhere on land today, to say why novel climates are novel.
+  ctx.tMax = d3.range(12).map(m => d3.max(D.present_clim.T, r => r[m]));
+}
+
+function drawNovel() {
+  const S = D.scenarios[state.ns], thr = D.novel_threshold, col = SCEN_INFO[state.ns].color;
+  d3.selectAll('#novel-scen-seg button').attr('aria-pressed', function () { return this.dataset.s === state.ns; });
+  const isNovel = c => S.dist[c.i] > thr;
+  ctx.novelCells.transition().duration(450).attr('fill', c => (isNovel(c) ? col : '#dcd9d0'));
+
+  const nov = cells.filter(isNovel);
+  const area = d3.sum(nov, c => c.w) / d3.sum(cells, c => c.w);
+  const path = `<b>${SCEN_INFO[state.ns].word}</b> emissions`;
+  let html;
+  if (area < 0.005) {
+    html = `Under ${path}, almost no land (<b>under 1%</b>) ends up with a climate that has no match somewhere on Earth today.`;
+  } else {
+    const trop = d3.sum(nov.filter(c => Math.abs(c.lat) < 23.5), c => c.w) / d3.sum(nov, c => c.w);
+    const hot = nov.filter(c => S.T[c.i].some((t, m) => t > ctx.tMax[m])).length / nov.length;
+    html = `Under ${path}, <b>${d3.format('.0%')(area)}</b> of land ends up with a climate unlike anywhere on Earth today. ` +
+      `<b>${d3.format('.0%')(trop)}</b> of that is in the tropics` +
+      (hot >= 0.5 ? `, and in <b>${d3.format('.0%')(hot)}</b> of it at least one month gets hotter than that month is anywhere on land today.` : '.');
+  }
+  d3.select('#novel-summary').html(html);
+  d3.select('#novel-key').html(`<span><i class="swatch" style="background:${col}"></i><em>No good match today</em></span>` +
+    `<span><i class="swatch" style="background:#dcd9d0"></i><em>Has a present-day match</em></span>`);
+  d3.select('#novel-caption').text(`A place counts as having no good match when even its closest present-day match is off by more than ` +
+    `${d3.format('.1f')(U().dt(thr))}${U().T}-equivalent in a typical month (a 10% rainfall difference counts like a ` +
+    `${d3.format('.1f')(U().dt(1))}${U().T} temperature difference). Today, 95% of places can find a match at least that close, ` +
+    `even ignoring everything within 500 km of them. Hover a cell for its closest match.`);
+}
+
+// ---------- section 5: the same city under all three emissions paths ----------
+function drawCompare() {
+  const p = state.city, rows = SCEN.map(s => twinFor(p, s));
+  d3.select('#cmp-city').text(p.name);
+  if (rows[0].offGrid) {
+    d3.select('#cmp-summary').html(offGridMsg(p));
+    ctx.cmpArcs.selectAll('path').remove(); ctx.cmpPins.selectAll('g').remove(); d3.select('#cmp-tiles').selectAll('div').remove();
+    return;
+  }
+  const [lo, , hi] = rows, homeLL = [rows[0].home.lon, rows[0].home.lat];
+  const near = r => r.km < 250; // about one 2° cell: the twin is effectively home
+  const far = r => r.novel ? 'no good match anywhere on Earth today'
+    : near(r) ? 'a climate that stays close to home' : `a climate twin <b>${fD(r.km)}</b> away`;
+  d3.select('#cmp-summary').html(`For <b>${p.name}</b>, the emissions path is the difference between ${far(lo)} ` +
+    `under low emissions and ${far(hi)} under high emissions.`);
+
+  // Draw high first so the low-emissions arc sits on top.
+  ctx.cmpArcs.selectAll('path').data([...rows].reverse(), r => r.s).join('path').attr('class', 'twin-arc')
+    .attr('stroke', r => SCEN_INFO[r.s].color).attr('stroke-dasharray', r => r.novel ? '5 4' : null)
+    .attr('d', r => geoPath({ type: 'LineString', coordinates: [homeLL, [r.twin.lon, r.twin.lat]] }));
+  // One pin per distinct twin cell; scenarios whose twin is the home cell are named on the home pin.
+  const words = rs => rs.map(r => SCEN_INFO[r.s].word).join(', ');
+  const atHome = rows.filter(r => r.twin.i === r.home.i);
+  drawPins(ctx.cmpPins, [{ ll: homeLL, label: p.name + (atHome.length ? ` (${words(atHome)})` : ''), fill: '#16150f' },
+    ...d3.groups(rows.filter(r => r.twin.i !== r.home.i), r => r.twin.i).map(([, rs]) =>
+      ({ ll: [rs[0].twin.lon, rs[0].twin.lat], label: words(rs), fill: SCEN_INFO[rs[rs.length - 1].s].color }))]);
+
+  const tNow = mean(D.present_clim.T[rows[0].home.i]);
+  const t = d3.select('#cmp-tiles').selectAll('div.tile').data(rows, r => r.s).join(enter => {
+    const d = enter.append('div').attr('class', 'tile'); d.append('div').attr('class', 'num'); d.append('div').attr('class', 'lab'); return d;
+  }).style('border-top-color', r => SCEN_INFO[r.s].color);
+  t.select('.num').text(r => fD(r.km));
+  t.select('.lab').html(r => `<b>${SCEN_INFO[r.s].word} emissions</b> (${SCEN_INFO[r.s].code}): ` +
+    `${fdT(mean(D.scenarios[r.s].T[r.home.i]) - tNow)}, ` +
+    (r.novel ? `no good match today (closest ${r.twinName})` : near(r) ? 'stays close to home' : `feels like ${r.twinName} today`));
 }
