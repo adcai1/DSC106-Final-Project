@@ -1,7 +1,7 @@
 // Uneven warming explorer + climate-twin lookup (D3 v7).
 // Data: data/twins.json (CMIP6 GFDL-ESM4 monthly climatologies on 2-degree land cells; twins from scripts/match.py),
 // data/places.json (Natural Earth). All data stays in °C / km / mm per day; conversion happens only for display.
-
+const BORDERS_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_admin_0_boundary_lines_land.geojson';
 const SCEN = ['ssp126', 'ssp245', 'ssp585'];
 const SCEN_INFO = {
   ssp126: { word: 'low', code: 'SSP1-2.6', color: '#2b6f6b',
@@ -172,6 +172,9 @@ function buildMap() {
     .attr('class', 'cell').attr('d', cellPath)
     .on('mousemove', (e, c) => hoverCell(e, c))
     .on('mouseleave', () => { tooltip.attr('hidden', true); ctx.hoverRing.attr('d', null); });
+  const borders = g.append('path').attr('class', 'borders');
+  // Borders are decoration: load them on their own so the map still works if this request fails.
+  d3.json(BORDERS_URL).then(geo => borders.attr('d', geoPath(geo))).catch(err => console.warn('Country borders not loaded:', err));
   ctx.hoverRing = g.append('path').attr('class', 'hover-ring');
   ctx.maxG = svg.append('g'); // outside the zoom group so the label keeps its size
 
