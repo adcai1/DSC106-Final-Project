@@ -52,7 +52,7 @@ const MW = 860, MH = 430;
 const projection = d3.geoEqualEarth().fitExtent([[6, 6], [MW - 6, MH - 6]], { type: 'Sphere' });
 const geoPath = d3.geoPath(projection);
 const tooltip = d3.select('#tooltip');
-const BORDERS_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_admin_0_boundary_lines_land.geojson';
+const COUNTRIES_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_admin_0_countries.geojson';
 
 Promise.all([d3.json('data/twins.json'), d3.json('data/places.json')]).then(([twins, places]) => {
   D = twins;
@@ -315,7 +315,7 @@ function buildMap() {
     .on('mouseleave', () => { tooltip.attr('hidden', true); ctx.hoverRing.attr('d', null); });
   const borders = g.append('path').attr('class', 'borders');
   // Borders are decoration: load them on their own so the map still works if this request fails.
-  d3.json(BORDERS_URL).then(geo => borders.attr('d', geoPath(geo))).catch(err => console.warn('Country borders not loaded:', err));
+  d3.json(COUNTRIES_URL).then(geo => borders.attr('d', cellBorders(geo))).catch(err => console.warn('Country borders not loaded:', err));
   ctx.hoverRing = g.append('path').attr('class', 'hover-ring');
   ctx.maxG = svg.append('g'); // outside the zoom group so the label keeps its size
 
@@ -330,6 +330,40 @@ function buildMap() {
   d3.select('#zoom-out').on('click', () => go(s => zoom.scaleBy(s, 0.5)));
   d3.select('#zoom-reset').on('click', () => go(s => zoom.transform(s, d3.zoomIdentity)));
 }
+
+// Country borders drawn along cell edges, so they line up with the 2° grid:
+// each cell takes the country containing its center, and an edge is drawn between
+// cells of different countries and between land and sea (the outer borders).
+function cellBorders(geo) {
+  const countries = geo.features.map(f => {
+    if (d3.geoArea(f) > 2 * Math.PI) f = { ...f, geometry: rewind(f.geometry) }; // rings wound the wrong way cover the whole globe
+    return { f, b: d3.geoBounds(f) };
+  });
+  const inBox = ([[x0, y0], [x1, y1]], lon, lat) => lat >= y0 && lat <= y1 && (x0 <= x1 ? lon >= x0 && lon <= x1 : lon >= x0 || lon <= x1);
+  const owner = cells.map(c => countries.findIndex(k => inBox(k.b, c.lon, c.lat) && d3.geoContains(k.f, [c.lon, c.lat])));
+  // Coastal cells whose center is in the sea: give them the country of the nearest assigned cell.
+  const assigned = cells.filter(c => owner[c.i] >= 0);
+  for (const c of cells) if (owner[c.i] < 0 && assigned.length) {
+    owner[c.i] = owner[d3.least(assigned, a => d3.geoDistance([a.lon, a.lat], [c.lon, c.lat])).i];
+  }
+
+  const g = D.grid_deg, h = g / 2, key = (lat, lon) => `${lat},${((lon + 540) % 360) - 180}`;
+  const at = new Map(cells.map(c => [key(c.lat, c.lon), c]));
+  const pt = (lon, lat) => projection([lon, lat]).map(n => n.toFixed(1)).join(',');
+  let d = '';
+  for (const c of cells) {
+    for (const [dlat, dlon, a, b] of [[g, 0, [-h, h], [h, h]], [0, g, [h, h], [h, -h]], [-g, 0, [h, -h], [-h, -h]], [0, -g, [-h, -h], [-h, h]]]) {
+      const n = at.get(key(c.lat + dlat, c.lon + dlon));
+      // Sea edges always; country edges only from the north/east side so each is drawn once.
+      if (n ? owner[n.i] !== owner[c.i] && (dlat > 0 || dlon > 0) : true) {
+        d += `M${pt(c.lon + a[0], c.lat + a[1])}L${pt(c.lon + b[0], c.lat + b[1])}`;
+      }
+    }
+  }
+  return d;
+}
+const rewind = geom => ({ ...geom, coordinates: geom.type === 'Polygon'
+  ? geom.coordinates.map(r => [...r].reverse()) : geom.coordinates.map(p => p.map(r => [...r].reverse())) });
 
 // ---------- rendering ----------
 function render(animate) {
