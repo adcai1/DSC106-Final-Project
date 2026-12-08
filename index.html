@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=12-08r">
+  <link rel="stylesheet" href="style.css?v=12-08u">
 </head>
 <body>
 <main>
@@ -119,7 +119,7 @@
         <label class="control-label" for="city-input">City</label>
         <input id="city-input" class="city-input" list="city-list" placeholder="Type any city&hellip;" autocomplete="off">
         <datalist id="city-list"></datalist>
-        <button type="button" id="city-random" class="random-btn">Take me somewhere random!</button>
+        <button type="button" class="random-btn">Take me somewhere random!</button>
       </div>
       <div class="control">
         <span class="control-label">Emissions</span>
@@ -150,11 +150,11 @@
     <p class="caption">When the two lines match closely, the future city and its twin share a climate. Matching compares all 12 months of temperature and rainfall on 2&deg; land cells, with a 10% rainfall difference counting as much as a 1&deg;C (1.8&deg;F) temperature difference. A dashed arc means even the best match is poor.</p>
   </section>
 
-  <section class="chapter">
+  <section class="chapter chapter-center">
     <h2>Climates with no match on Earth today</h2>
     <p>And for some places, nowhere on Earth today has the climate they are heading toward. There is no present-day place to visit for a preview, which also means people, crops and ecosystems there have no existing example to learn from.</p>
 
-    <div class="controls" role="group" aria-label="Novel climate controls">
+    <div class="controls controls-center" role="group" aria-label="Novel climate controls">
       <div class="control">
         <span class="control-label">Emissions</span>
         <div class="seg" id="novel-scen-seg">
@@ -171,11 +171,18 @@
     <p class="caption" id="novel-caption"></p>
   </section>
 
-  <section class="chapter">
+  <section class="chapter chapter-center">
     <h2>The emissions path decides how far your climate moves</h2>
-    <p>Which means the outcome is still ours to choose. Same city, three futures. Here is <span id="cmp-city">your city</span> under each emissions path. Pick a different city above and this updates.</p>
+    <p>Which means the outcome is still ours to choose. Same city, three futures. Here is <span id="cmp-city">your city</span> under each emissions path. Pick a different city here or in the map above; both stay in sync.</p>
+    <div class="controls controls-center" role="group" aria-label="City for the comparison">
+      <div class="control">
+        <label class="control-label" for="cmp-input">City</label>
+        <input id="cmp-input" class="city-input" list="city-list" placeholder="Type any city&hellip;" autocomplete="off">
+        <button type="button" class="random-btn">Take me somewhere random!</button>
+      </div>
+    </div>
     <p id="cmp-summary" class="summary" aria-live="polite"></p>
-    <p class="zoom-hint zoom-hint-right">Drag to pan &middot; Ctrl/&#8984; + scroll, pinch, or double-click to zoom</p>
+    <p class="zoom-hint zoom-hint-center">Drag to pan &middot; Ctrl/&#8984; + scroll, pinch, or double-click to zoom</p>
     <div class="map-wrap">
       <svg id="cmp-map" role="img" aria-label="Map of the city's climate twin under low, middle and high emissions"></svg>
       <div class="zoom-btns" role="group" aria-label="Zoom">
@@ -211,6 +218,6 @@
 <div id="tooltip" class="tooltip" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0"></script>
-<script src="main.js?v=12-08r"></script>
+<script src="main.js?v=12-08u"></script>
 </body>
 </html>

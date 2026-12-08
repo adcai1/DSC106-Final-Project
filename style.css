@@ -80,7 +80,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .controls-center { justify-content: center; }
 .chapter-center > h2, .chapter-center > p:first-of-type { text-align: center; margin-left: auto; margin-right: auto; }
 .controls-center .control-month { flex-basis: 100%; justify-content: center; } /* own row, centered under Show + Emissions */
-#summary, #city-summary { text-align: center; margin-left: auto; margin-right: auto; }
+.chapter-center .summary { text-align: center; margin-left: auto; margin-right: auto; }
 
 .map-top { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; }
 .zoom-hint { font-family: var(--sans); font-size: 12px; color: var(--muted); margin: 0 0 6px; }

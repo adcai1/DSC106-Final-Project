@@ -11,6 +11,7 @@ const SCEN_INFO = {
   ssp585: { word: 'high', code: 'SSP5-8.5', color: '#a8322d',
     desc: 'Fast, fossil-fuel-driven growth: CO₂ emissions roughly double by 2050. A high-end, worst-case path.' },
 };
+for (const v of Object.values(SCEN_INFO)) v.Word = v.word[0].toUpperCase() + v.word.slice(1); // for labels; sentences keep .word
 const MONTH_SHORT = ['Year', 'J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const MONTH_LONG = ['the year as a whole', 'January', 'February', 'March', 'April', 'May', 'June', 'July',
   'August', 'September', 'October', 'November', 'December'];
@@ -172,7 +173,7 @@ function drawTiles() {
     .attr('aria-label', d => `Highlight ${SCEN_INFO[d.s].word} emissions on the chart`)
     .on('click', (e, d) => { setFocus(ctx.gtFocus === d.s ? null : d.s); if (ctx.gtFocus) scrollToChart(); });
   t.select('.num').text(d => fdT(d.val));
-  t.select('.lab').html(d => `<b>${SCEN_INFO[d.s].word} emissions</b> (${SCEN_INFO[d.s].code})`);
+  t.select('.lab').html(d => `<b>${SCEN_INFO[d.s].Word} emissions</b> (${SCEN_INFO[d.s].code})`);
   t.select('.desc').text(d => SCEN_INFO[d.s].desc);
 }
 
@@ -259,7 +260,7 @@ function buildGT() {
     .on('mousemove', hoverGT).on('mouseleave', () => { tooltip.attr('hidden', true); ctx.gtRule.style('display', 'none'); });
 
   d3.select('#gt-key').html(`<span><i style="border-top-color:#4d4b44"></i><em>History (1850–2014)</em></span>` +
-    SCEN.map(e => `<span><i style="border-top-color:${SCEN_INFO[e].color}"></i><em>${SCEN_INFO[e].word} emissions</em></span>`).join('') +
+    SCEN.map(e => `<span><i style="border-top-color:${SCEN_INFO[e].color}"></i><em>${SCEN_INFO[e].Word} emissions</em></span>`).join('') +
     `<span><i class="swatch" style="background:#4d4b44;opacity:.25"></i><em>Range across models</em></span>` +
     `<button type="button" class="show-all" hidden>Show all paths</button>`);
   d3.selectAll('.show-all').on('click', () => setFocus(null)).attr('hidden', ctx.gtFocus ? null : true);
@@ -369,7 +370,7 @@ function drawGT() {
   const ends = SCEN.map(e => ({ e, y: y(U().dt(gt[e][gt[e].length - 1].mid)) })).sort((a, b) => a.y - b.y);
   for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 15);
   const endY = new Map(ends.map(d => [d.e, d.y]));
-  ctx.gtLabels.attr('y', e => endY.get(e)).text(e => `${SCEN_INFO[e].word} ${fdT(gt[e][gt[e].length - 1].mid)}`);
+  ctx.gtLabels.attr('y', e => endY.get(e)).text(e => `${SCEN_INFO[e].Word} ${fdT(gt[e][gt[e].length - 1].mid)}`);
   const end = e => gt[e][gt[e].length - 1].mid, nowRow = gt.ssp245.find(d => d.year === GT.NOW);
   const colored = (e, v) => `<span style="color:${SCEN_INFO[e].color}">${fdT(v)}</span>`;
   d3.select('[data-gt=now]').text(nowRow ? fdT(nowRow.mid) : '');
@@ -393,7 +394,7 @@ function hoverGT(e) {
   const row = (label, d, color) => d ? `<br><span style="color:${color}">●</span> ${label}: <b>${fdT(d.mid)}</b> (${fdT(d.lo)} to ${fdT(d.hi)})` : '';
   ctx.gtRule.style('display', null).attr('x1', ctx.gtX(year)).attr('x2', ctx.gtX(year));
   showTip(e, `<b>${year}</b>` + (year <= 2014 ? row('History (model runs)', at('hist'), '#4d4b44')
-    : SCEN.map(s => row(`${SCEN_INFO[s].word} emissions`, at(s), SCEN_INFO[s].color)).join('')));
+    : SCEN.map(s => row(`${SCEN_INFO[s].Word} emissions`, at(s), SCEN_INFO[s].color)).join('')));
 }
 
 // ---------- section 2: map ----------
@@ -598,10 +599,13 @@ function hoverCell(e, c) {
   ctx.hoverRing.attr('d', cellPath(c));
 }
 
-function showTip(e, html, tint) {
-  tooltip.attr('hidden', null).html(html).style('border-color', tint || null).style('border-width', tint ? '2px' : null)
-    .style('left', Math.min(e.clientX + 14, window.innerWidth - 285) + 'px')
-    .style('top', Math.max(8, Math.min(e.clientY + 14, window.innerHeight - tooltip.node().offsetHeight - 8)) + 'px'); // tall cards stay on screen
+// centered: put the tip level with the cursor (for tall cards) instead of below it.
+function showTip(e, html, tint, centered = false) {
+  tooltip.attr('hidden', null).html(html).style('border-color', tint || null).style('border-width', tint ? '2px' : null);
+  const h = tooltip.node().offsetHeight, units = document.querySelector('.units-float');
+  const bottom = window.innerHeight - (units ? units.offsetHeight + 24 : 8); // stay clear of the floating units switch
+  tooltip.style('left', Math.min(e.clientX + 14, window.innerWidth - 285) + 'px')
+    .style('top', Math.max(8, Math.min(centered ? e.clientY - h / 2 : e.clientY + 14, bottom - h)) + 'px');
 }
 
 // ---------- controls ----------
@@ -673,7 +677,7 @@ function buildCity() {
     .on('mousemove', (e, d) => showTip(e, `<b>${label(d)}</b><br>Click to see its climate twin`))
     .on('mouseenter', (e, d) => dots.filter(x => x === d).classed('hot', true).raise())
     .on('mouseleave', () => { tooltip.attr('hidden', true); dots.classed('hot', false); })
-    .on('click', (e, d) => { tooltip.attr('hidden', true); d3.select('#city-input').property('value', label(d)); pick(d); });
+    .on('click', (e, d) => { tooltip.attr('hidden', true); pick(d); });
   ctx.arc = city.g.append('path').attr('class', 'twin-arc');
   ctx.pins = city.svg.append('g'); // outside the zoom group so pins and labels keep their size
   ctx.cityT = d3.zoomIdentity;
@@ -694,9 +698,10 @@ function buildCity() {
   const label = p => p.label || `${p.name}, ${p.country}`;
   // Places looked up by name (see searchPlaces), keyed by the label shown in the list.
   const found = new Map(), lookup = v => byLabel.get(v) || found.get(v);
-  const pick = p => { if (p && p !== state.city) { state.city = p; drawCity(true); } };
+  // Section 3 and section 5 each have a city box (.city-input); picking in either updates both.
+  const pick = p => { if (p && p !== state.city) { state.city = p; d3.selectAll('.city-input').property('value', label(p)); drawCity(true); } };
   let timer = 0, seq = 0;
-  d3.select('#city-input')
+  d3.selectAll('.city-input')
     .on('input change', function () {
       const v = this.value.trim(), p = lookup(v);
       if (p) return pick(p);
@@ -727,14 +732,14 @@ function buildCity() {
     })
     .on('blur', function () { if (!lookup(this.value.trim())) this.value = label(state.city); this.placeholder = 'Type any city…'; });
   d3.selectAll('#city-scen-seg button').on('click', function () { state.cs = this.dataset.s; drawCity(true); });
-  d3.select('#city-random').on('click', () => {
+  d3.selectAll('.random-btn').on('click', () => {
     let d;
     do d = dotData[Math.floor(Math.random() * dotData.length)]; while (d === state.city); // always a new place, on our grid
-    d3.select('#city-input').property('value', label(d)); pick(d);
+    pick(d);
   });
 
   state.city = byLabel.get('San Diego, United States') || PLACES[0];
-  d3.select('#city-input').property('value', label(state.city));
+  d3.selectAll('.city-input').property('value', label(state.city));
 }
 
 // The section 3 arc scales with the zoom, so keep its on-screen width (and dashes for a poor match) constant.
@@ -829,7 +834,7 @@ function drawCity(animate = false) {
   const svg = ctx.citySvg.interrupt();
   drawPins(ctx.pins, ctx.cityPinData, ctx.cityT);
   const twinPin = ctx.pins.selectAll('g').filter((d, i) => i === 1).interrupt().style('opacity', 1)
-    .style('cursor', 'help').on('mousemove click', e => showTip(e, ctx.cityCard, col))
+    .style('cursor', 'help').on('mousemove click', e => showTip(e, ctx.cityCard, col, true))
     .on('mouseleave', () => tooltip.attr('hidden', true));
   if (changed && animate && !GT.REDUCE) {
     // Start close on the city, then pull back to fit the twin while the line draws out to it.
@@ -959,7 +964,7 @@ function drawCompare(animate = false) {
     .attr('d', r => geoPath({ type: 'LineString', coordinates: [homeLL, [r.twin.lon, r.twin.lat]] }));
   // Zoom to fit the city and its twins, so nearby twins don't pile up (at least ~1/5 of the map stays in view).
   // One pin per distinct twin cell, labeled with its scenarios and place; twins at home are named on the home pin.
-  const words = rs => rs.map(r => SCEN_INFO[r.s].word).join(', ');
+  const words = rs => rs.map(r => SCEN_INFO[r.s].Word).join(', ');
   const atHome = rows.filter(r => r.twin.i === r.home.i);
   ctx.cmpPinData = [{ ll: homeLL, label: p.name + (atHome.length ? ` (${words(atHome)})` : ''), fill: '#16150f' },
     ...d3.groups(rows.filter(r => r.twin.i !== r.home.i), r => r.twin.i).map(([, rs]) =>
@@ -980,7 +985,7 @@ function drawCompare(animate = false) {
     const d = enter.append('div').attr('class', 'tile'); d.append('div').attr('class', 'num'); d.append('div').attr('class', 'lab'); return d;
   }).style('border-top-color', r => SCEN_INFO[r.s].color);
   t.select('.num').text(r => fD(r.km));
-  t.select('.lab').html(r => `<b>${SCEN_INFO[r.s].word} emissions</b> (${SCEN_INFO[r.s].code}): ` +
+  t.select('.lab').html(r => `<b>${SCEN_INFO[r.s].Word} emissions</b> (${SCEN_INFO[r.s].code}): ` +
     `${fdT(mean(D.scenarios[r.s].T[r.home.i]) - tNow)}, ` +
     (r.novel ? `no good match today (closest ${r.twinName})` : near(r) ? 'stays close to home' : `feels like ${r.twinName} today`));
 }
