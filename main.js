@@ -1,7 +1,7 @@
 // Uneven warming explorer + climate-twin lookup (D3 v7).
 // Data: data/twins.json (CMIP6 GFDL-ESM4 monthly climatologies on 2-degree land cells; twins from scripts/match.py),
 // data/places.json (Natural Earth). All data stays in °C / km / mm per day; conversion happens only for display.
-const BORDERS_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_admin_0_boundary_lines_land.geojson';
+
 const SCEN = ['ssp126', 'ssp245', 'ssp585'];
 const SCEN_INFO = {
   ssp126: { word: 'low', code: 'SSP1-2.6', color: '#2b6f6b',
@@ -52,6 +52,7 @@ const MW = 860, MH = 430;
 const projection = d3.geoEqualEarth().fitExtent([[6, 6], [MW - 6, MH - 6]], { type: 'Sphere' });
 const geoPath = d3.geoPath(projection);
 const tooltip = d3.select('#tooltip');
+const BORDERS_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_admin_0_boundary_lines_land.geojson';
 
 Promise.all([d3.json('data/twins.json'), d3.json('data/places.json')]).then(([twins, places]) => {
   D = twins;
@@ -64,6 +65,7 @@ Promise.all([d3.json('data/twins.json'), d3.json('data/places.json')]).then(([tw
   buildCity();
   buildNovel();
   refresh();
+  loadGlobalTemp();
 }).catch(err => {
   d3.select('#summary').text('Could not load the data: ' + err.message);
   console.error(err);
@@ -77,6 +79,7 @@ function refresh() {
   render(false);
   drawCity();
   drawNovel();
+  if (ctx.gt) drawGT();
 }
 
 // ---------- data ----------
@@ -145,6 +148,144 @@ function drawTiles() {
   t.select('.num').text(d => fdT(d.val));
   t.select('.lab').html(d => `<b>${SCEN_INFO[d.s].word} emissions</b> (${SCEN_INFO[d.s].code})`);
   t.select('.desc').text(d => SCEN_INFO[d.s].desc);
+}
+
+// ---------- section 1: global temperature, 1850-2100 (data/global_temp.json from scripts/global_temp.py) ----------
+const GT = { W: 860, H: 380, M: { t: 16, r: 120, b: 26, l: 46 }, PARIS: [1.5, 2],
+  NOW: Math.min(new Date().getFullYear(), 2100), REDUCE: window.matchMedia('(prefers-reduced-motion: reduce)').matches };
+
+function loadGlobalTemp() {
+  d3.json('data/global_temp.json').then(gt => {
+    // Per year: median and range across models, in °C change from 1850–1900.
+    const summarize = e => {
+      const vals = Object.values(gt[e].values);
+      return vals[0].map((_, k) => {
+        const xs = vals.map(v => v[k]).filter(v => v != null);
+        return { year: gt[e].start + k, mid: d3.median(xs), lo: d3.min(xs), hi: d3.max(xs) };
+      }).filter(d => d.mid != null);
+    };
+    ctx.gt = { models: gt.models, hist: summarize('historical'), ...Object.fromEntries(SCEN.map(e => [e, summarize(e)])) };
+    // Do the models agree? Each model's 2081–2100 average: above zero in every path, and low < middle < high.
+    const late = (e, m) => d3.mean(gt[e].values[m].slice(-20));
+    ctx.gt.agree = {
+      warm: gt.models.every(m => SCEN.every(e => late(e, m) > 0)),
+      ordered: gt.models.every(m => late('ssp126', m) < late('ssp245', m) && late('ssp245', m) < late('ssp585', m)),
+    };
+    // Join history to each future line so they connect at 2014/2015.
+    for (const e of SCEN) ctx.gt[e].unshift(ctx.gt.hist[ctx.gt.hist.length - 1]);
+    buildGT();
+    drawGT();
+  }).catch(err => {
+    console.warn('Global temperature data not loaded:', err);
+    d3.select('.scrolly').style('display', 'none');
+    d3.select('#gt-caption').text('Global temperature chart unavailable: run scripts/global_temp.py to create data/global_temp.json.');
+  });
+}
+
+function buildGT() {
+  const { W, H, M } = GT;
+  const svg = d3.select('#gt-chart').attr('viewBox', [0, 0, W, H]);
+  ctx.gtX = d3.scaleLinear([1850, 2100], [M.l, W - M.r]);
+  ctx.gtY = d3.scaleLinear().range([H - M.b, M.t]);
+  ctx.gtYAxis = svg.append('g').attr('class', 'axis').attr('transform', `translate(${M.l},0)`);
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - M.b})`)
+    .call(d3.axisBottom(ctx.gtX).tickValues(d3.range(1850, 2101, 25)).tickFormat(d3.format('d')).tickSize(3))
+    .call(g => g.select('.domain').remove());
+  ctx.gtRefs = svg.append('g');
+  const now = GT.NOW;
+  ctx.gtToday = svg.append('g');
+  ctx.gtToday.append('line').attr('class', 'gt-today').attr('x1', ctx.gtX(now)).attr('x2', ctx.gtX(now)).attr('y1', M.t).attr('y2', H - M.b);
+  ctx.gtToday.append('text').attr('class', 'gt-note').attr('x', ctx.gtX(now) + 4).attr('y', M.t + 10).text('Today');
+  // The scroll steps reveal the data left to right by widening this clip.
+  ctx.gtClip = svg.append('clipPath').attr('id', 'gt-clip').append('rect').attr('x', 0).attr('y', 0).attr('height', H).attr('width', W);
+  const data = svg.append('g').attr('clip-path', 'url(#gt-clip)');
+  const series = [{ k: 'hist', color: '#4d4b44' }, ...SCEN.map(e => ({ k: e, color: SCEN_INFO[e].color }))];
+  ctx.gtBands = data.append('g').selectAll('path').data(series).join('path').attr('class', 'gt-band').attr('fill', d => d.color);
+  ctx.gtLines = data.append('g').selectAll('path').data(series).join('path').attr('class', 'gt-line').attr('stroke', d => d.color);
+  ctx.gtLabels = svg.append('g').selectAll('text').data(SCEN).join('text').attr('class', 'gt-label')
+    .attr('fill', e => SCEN_INFO[e].color).attr('x', W - M.r + 6).attr('dy', '0.32em');
+  ctx.gtRule = svg.append('line').attr('class', 'gt-rule').attr('y1', M.t).attr('y2', H - M.b).style('display', 'none');
+  svg.append('rect').attr('x', M.l).attr('y', M.t).attr('width', W - M.l - M.r).attr('height', H - M.t - M.b).attr('fill', 'transparent')
+    .on('mousemove', hoverGT).on('mouseleave', () => { tooltip.attr('hidden', true); ctx.gtRule.style('display', 'none'); });
+
+  d3.select('#gt-key').html(`<span><i style="border-top-color:#4d4b44"></i><em>History (1850–2014)</em></span>` +
+    SCEN.map(e => `<span><i style="border-top-color:${SCEN_INFO[e].color}"></i><em>${SCEN_INFO[e].word} emissions</em></span>`).join('') +
+    `<span><i class="swatch" style="background:#4d4b44;opacity:.25"></i><em>Range across models</em></span>`);
+  setupScrolly();
+}
+
+// Chart state for each scroll step: how far the data is revealed, and which extras are shown.
+const GT_STEPS = [
+  { to: 1950 },
+  { to: 'now', refs: true },
+  { to: 2100, refs: true, labels: true },
+  { to: 2100, refs: true, labels: true, bands: true },
+];
+
+function gtStep(n) {
+  const st = GT_STEPS[n], dur = GT.REDUCE ? 0 : 900;
+  d3.selectAll('.scrolly-step').classed('is-active', (d, i) => i === n);
+  ctx.gtClip.transition().duration(dur).ease(d3.easeCubicInOut).attr('width', ctx.gtX(st.to === 'now' ? GT.NOW : st.to) + 1);
+  ctx.gtBands.transition().duration(dur).style('opacity', st.bands ? 0.18 : 0);
+  ctx.gtLabels.transition().duration(dur).style('opacity', st.labels ? 1 : 0);
+  ctx.gtRefs.transition().duration(dur).style('opacity', st.refs ? 1 : 0);
+  ctx.gtToday.transition().duration(dur).style('opacity', st.refs ? 1 : 0);
+}
+
+function setupScrolly() {
+  const steps = document.querySelectorAll('.scrolly-step');
+  if (!('IntersectionObserver' in window)) return gtStep(GT_STEPS.length - 1);
+  gtStep(0);
+  // A step becomes active when it crosses the middle of the screen.
+  const io = new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting) gtStep([...steps].indexOf(e.target));
+  }, { rootMargin: '-50% 0px -50% 0px' });
+  steps.forEach(el => io.observe(el));
+}
+
+function drawGT() {
+  const { W, M, PARIS } = GT, gt = ctx.gt, y = ctx.gtY;
+  const all = ['hist', ...SCEN].flatMap(k => gt[k]);
+  y.domain([U().dt(Math.min(0, d3.min(all, d => d.lo))), U().dt(d3.max(all, d => d.hi))]).nice();
+  ctx.gtYAxis.call(d3.axisLeft(y).ticks(6).tickFormat(v => (v > 0 ? '+' : '') + v + U().T).tickSize(3))
+    .call(g => g.select('.domain').remove());
+  ctx.gtRefs.selectAll('g').data(PARIS).join(enter => {
+    const g = enter.append('g'); g.append('line').attr('class', 'gt-ref'); g.append('text').attr('class', 'gt-note'); return g;
+  }).call(g => {
+    g.select('line').attr('x1', M.l).attr('x2', W - M.r).attr('y1', c => y(U().dt(c))).attr('y2', c => y(U().dt(c)));
+    g.select('text').attr('x', M.l + 6).attr('y', c => y(U().dt(c)) - 4).text(c => `${fdT(c)} Paris Agreement ${c === 1.5 ? 'goal' : 'limit'}`);
+  });
+  const x = d => ctx.gtX(d.year);
+  ctx.gtBands.attr('d', s => d3.area().x(x).y0(d => y(U().dt(d.lo))).y1(d => y(U().dt(d.hi)))(gt[s.k]));
+  ctx.gtLines.attr('d', s => d3.line().x(x).y(d => y(U().dt(d.mid)))(gt[s.k]));
+  // End labels, nudged apart so they never overlap.
+  const ends = SCEN.map(e => ({ e, y: y(U().dt(gt[e][gt[e].length - 1].mid)) })).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 15);
+  const endY = new Map(ends.map(d => [d.e, d.y]));
+  ctx.gtLabels.attr('y', e => endY.get(e)).text(e => `${SCEN_INFO[e].word} ${fdT(gt[e][gt[e].length - 1].mid)}`);
+  const end = e => gt[e][gt[e].length - 1].mid, nowRow = gt.ssp245.find(d => d.year === GT.NOW);
+  const colored = (e, v) => `<span style="color:${SCEN_INFO[e].color}">${fdT(v)}</span>`;
+  d3.select('[data-gt=now]').text(nowRow ? fdT(nowRow.mid) : '');
+  d3.select('[data-gt=p15]').text(fdT(1.5));
+  d3.select('[data-gt=p2]').text(fdT(2));
+  d3.select('[data-gt=low]').html(colored('ssp126', end('ssp126')));
+  d3.select('[data-gt=high]').html(colored('ssp585', end('ssp585')));
+  d3.select('[data-gt=n]').text(gt.models.length);
+  d3.select('[data-gt=agree]').text(gt.agree.warm && gt.agree.ordered
+    ? `But all ${gt.models.length} agree on the direction, and on the order: the more we emit, the warmer it gets.`
+    : gt.agree.warm ? `But all ${gt.models.length} agree that every path ends warmer than the late 1800s.` : '');
+  d3.select('#gt-caption').text(`Change in global average surface air temperature (land and ocean) from the 1850–1900 average. ` +
+    `Lines are the median of ${gt.models.length} CMIP6 models (${gt.models.join(', ')}); bands show the lowest to highest model. ` +
+    `The maps below use GFDL-ESM4, which warms less than most of these models.`);
+}
+
+function hoverGT(e) {
+  const gt = ctx.gt, year = Math.round(ctx.gtX.invert(d3.pointer(e)[0]));
+  const at = k => gt[k].find(d => d.year === year);
+  const row = (label, d, color) => d ? `<br><span style="color:${color}">●</span> ${label}: <b>${fdT(d.mid)}</b> (${fdT(d.lo)} to ${fdT(d.hi)})` : '';
+  ctx.gtRule.style('display', null).attr('x1', ctx.gtX(year)).attr('x2', ctx.gtX(year));
+  showTip(e, `<b>${year}</b>` + (year <= 2014 ? row('History (model runs)', at('hist'), '#4d4b44')
+    : SCEN.map(s => row(`${SCEN_INFO[s].word} emissions`, at(s), SCEN_INFO[s].color)).join('')));
 }
 
 // ---------- section 2: map ----------

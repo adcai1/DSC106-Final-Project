@@ -33,18 +33,31 @@
   </section>
 
   <section class="chapter">
-    <p class="step">1 &middot; The headline</p>
     <h2>The planet is warming, and how much depends on us</h2>
-    <p>Climate models run the same Earth forward under different emissions paths. Averaged over all land, one CMIP6 model (GFDL-ESM4) projects this much warming by 2081&ndash;2100, compared with 1995&ndash;2014, under three possible emissions paths:</p>
+    <p>Climate models run the same Earth forward under different emissions paths. Scroll to follow global temperature from 1850 to 2100.</p>
+
+    <div class="scrolly">
+      <div class="scrolly-graphic">
+        <div id="gt-key" class="line-key"></div>
+        <svg id="gt-chart" role="img" aria-label="Global average temperature change from 1850 to 2100 under each emissions path"></svg>
+      </div>
+      <div class="scrolly-steps">
+        <div class="scrolly-step"><p>For about a century after 1850, global temperature barely moved: small ups and downs around the same average.</p></div>
+        <div class="scrolly-step"><p>Then the line turns upward. Today the world is already about <b data-gt="now"></b> warmer than in the late 1800s. The dashed lines mark the Paris Agreement&rsquo;s goal (<b data-gt="p15"></b>) and its limit (<b data-gt="p2"></b>).</p></div>
+        <div class="scrolly-step"><p>From here, the path splits. By 2100, cutting emissions fast holds warming near <b data-gt="low"></b>. Fast, fossil-fuel-driven growth pushes it to <b data-gt="high"></b>.</p></div>
+        <div class="scrolly-step"><p>Models disagree on exactly how much: the shaded bands show the range across <span data-gt="n"></span> models. <span data-gt="agree"></span></p></div>
+      </div>
+    </div>
+    <p class="caption" id="gt-caption"></p>
+
+    <p>The maps below use one of these models, GFDL-ESM4. Averaged over all land, it projects this much warming by 2081&ndash;2100, compared with 1995&ndash;2014:</p>
     <div id="tiles" class="tiles"></div>
-    <p class="todo-note"><b>Coming next:</b> a line chart of global temperature from 1850 to 2100 for each scenario, with several models shown as a range.</p>
   </section>
 
   <!--(main interactive)-->
   <section class="chapter">
-    <p class="step">2 &middot; But it is not spread evenly</p>
     <h2>Where, and when, the change lands</h2>
-    <p>One average hides a lot. Switch the emissions path, pick a month, or press play, and watch where the change lands. Hover any cell for details, and drag or zoom in to look at a region up close.</p>
+    <p>But a single global number hides a lot: warming is not spread evenly across the map or across the year. Switch the emissions path, pick a month, or press play, and watch where the change lands. Hover any cell for details, and drag or zoom in to look at a region up close.</p>
 
     <div class="controls" role="group" aria-label="Map controls">
       <div class="control">
@@ -87,8 +100,7 @@
   </section>
 
   <section class="chapter">
-    <p class="step">3 &middot; Therefore</p>
-    <h2>What does this mean for your city?</h2>
+    <h2>So what does this mean for your city?</h2>
     <p>Pick a city. We look for the place on Earth whose climate <em>today</em> (its monthly temperature and rainfall) best matches what that city is projected to have in 2081&ndash;2100.</p>
 
     <div class="controls" role="group" aria-label="City controls">
@@ -118,9 +130,8 @@
   </section>
 
   <section class="chapter">
-    <p class="step">4 &middot; Off the map</p>
     <h2>Climates with no match on Earth today</h2>
-    <p>For some places, nowhere on Earth today has the climate they are heading toward. There is no present-day place to visit for a preview, which also means people, crops and ecosystems there have no existing example to learn from.</p>
+    <p>And for some places, nowhere on Earth today has the climate they are heading toward. There is no present-day place to visit for a preview, which also means people, crops and ecosystems there have no existing example to learn from.</p>
 
     <div class="controls" role="group" aria-label="Novel climate controls">
       <div class="control">
@@ -140,9 +151,8 @@
   </section>
 
   <section class="chapter">
-    <p class="step">5 &middot; Takeaway</p>
     <h2>The emissions path decides how far your climate moves</h2>
-    <p>Same city, three futures. Here is <span id="cmp-city">your city</span> under each emissions path. Pick a different city above and this updates.</p>
+    <p>Which means the outcome is still ours to choose. Same city, three futures. Here is <span id="cmp-city">your city</span> under each emissions path. Pick a different city above and this updates.</p>
     <p id="cmp-summary" class="summary" aria-live="polite"></p>
     <svg id="cmp-map" role="img" aria-label="Map of the city's climate twin under low, middle and high emissions"></svg>
     <div id="cmp-tiles" class="tiles cmp-tiles"></div>
@@ -164,7 +174,7 @@
     Data: CMIP6 (NOAA public dataset on Google Cloud), GFDL-ESM4 r1i1p1f1, monthly <code>tas</code> and <code>pr</code>, regridded to 2&deg; land cells.
     Climate twins: computed with <code>scripts/match.py</code> (monthly temperature and rainfall, 10% rainfall &asymp; 1&deg;C).
     Scenario descriptions: IPCC Sixth Assessment Report (AR6), Working Group I.
-    Place names: Natural Earth (public domain). Built with D3.js.
+    Place names and country borders: Natural Earth (public domain). Built with D3.js.
   </footer>
 </main>
 
