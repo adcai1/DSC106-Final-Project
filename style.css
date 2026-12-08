@@ -61,6 +61,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .summary { font-size: 17px; font-weight: 500; margin: 14px 0 6px; min-height: 2.6em; max-width: 900px; }
 .summary b { color: var(--accent); }
 .controls-center { justify-content: center; }
+.chapter-center > h2, .chapter-center > p:first-of-type { text-align: center; margin-left: auto; margin-right: auto; }
 .controls-center .control-month { flex-basis: 100%; justify-content: center; } /* own row, centered under Show + Emissions */
 #summary { text-align: center; margin-left: auto; margin-right: auto; }
 
@@ -92,6 +93,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* section 3: city twin */
 .city-input { font: inherit; font-size: 14px; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 7px; background: #fff; width: 260px; max-width: 100%; }
 .city-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Our own centered arrow; the browser's arrow stays on top, invisible, so clicking it still opens the list. */
+.city-input { padding-right: 32px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%2316150f'/%3E%3C/svg%3E") no-repeat right 12px center; }
+.city-input::-webkit-calendar-picker-indicator { opacity: 0; cursor: pointer; width: 28px; margin-right: -24px; }
 .city-cell { fill: #dcd9d0; }
 .twin-arc { fill: none; stroke-width: 2.5; stroke-linecap: round; }
 .city-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 8px; }
@@ -100,14 +104,21 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* section 1: global temperature chart */
 .gt-band { stroke: none; }
-.scrolly { display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr); grid-template-areas: "steps graphic"; gap: 32px; margin: 8px 0 0; }
-.scrolly-graphic { grid-area: graphic; position: sticky; top: 12vh; align-self: start; background: var(--paper); }
-.scrolly-steps { grid-area: steps; padding: 18vh 0 30vh; }
-.scrolly-step { min-height: 75vh; display: flex; align-items: center; }
-.scrolly-step p { margin: 0; font: 16px/1.55 var(--sans); color: var(--ink-2); background: var(--panel); padding: 16px 18px;
-  border-radius: 8px; border-left: 3px solid var(--rule); opacity: 0.35; transition: opacity 0.3s, border-color 0.3s; }
-.scrolly-step.is-active p { opacity: 1; border-left-color: var(--accent); color: var(--ink); }
-@media (prefers-reduced-motion: reduce) { .scrolly-step p { transition: none; } }
+/* Sticky panel (cards + chart) and invisible triggers share one grid cell, so the panel stays put while the triggers scroll past. */
+.scrolly { display: grid; margin: 8px 0 0; }
+.scrolly > * { grid-area: 1 / 1; }
+.scrolly-sticky { position: sticky; top: 10vh; align-self: start; z-index: 1; display: grid;
+  grid-template-columns: minmax(0, 280px) minmax(0, 1fr); grid-template-areas: "cards graphic"; gap: 32px; align-items: start; }
+.scrolly-graphic { grid-area: graphic; }
+.scrolly-cards { grid-area: cards; display: grid; }
+.scrolly-card { grid-area: 1 / 1; align-self: start; margin: 0; font: 16px/1.55 var(--sans); color: var(--ink); background: var(--panel); padding: 16px 18px;
+  border-radius: 8px; border-left: 3px solid var(--accent); opacity: 0; transform: translateY(8px);
+  transition: opacity 0.45s ease, transform 0.45s ease; }
+.scrolly-card.is-active { opacity: 1; transform: none; }
+.scrolly-steps { pointer-events: none; }
+.scrolly-step { height: 65vh; }
+.scrolly-step:last-child { height: 85vh; } /* room to finish the last step before the panel scrolls away */
+@media (prefers-reduced-motion: reduce) { .scrolly-card { transition: none; transform: none; } }
 .gt-line { fill: none; stroke-width: 2.4; stroke-linejoin: round; }
 .gt-ref { stroke: var(--muted); stroke-dasharray: 4 4; }
 .gt-today { stroke: var(--ink-2); stroke-dasharray: 2 3; }
@@ -140,10 +151,8 @@ footer { margin-top: 56px; font-size: 12px; color: var(--muted); border-top: 1px
   .hook-line { font-size: 22px; }
   .hero > .controls { position: static; margin: 16px 0 0; } /* no room beside the title on small screens */
   .city-charts { grid-template-columns: 1fr; }
-  .scrolly { grid-template-columns: 1fr; grid-template-areas: "graphic" "steps"; gap: 0; }
-  .scrolly-graphic { top: 0; z-index: 2; padding-top: 8px; }
-  .scrolly-steps { padding: 10vh 0 20vh; }
-  .scrolly-step { min-height: 60vh; }
+  .scrolly-sticky { top: 0; grid-template-columns: 1fr; grid-template-areas: "graphic" "cards"; gap: 12px; padding-top: 8px; background: var(--paper); }
+  .scrolly-step { height: 55vh; }
   .seg.months { flex-wrap: wrap; justify-content: center; }
   .control-month { flex-wrap: wrap; }
   .tiles { grid-template-columns: 1fr; }

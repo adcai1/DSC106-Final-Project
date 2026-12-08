@@ -226,7 +226,7 @@ const GT_STEPS = [
 
 function gtStep(n) {
   const st = GT_STEPS[n], dur = GT.REDUCE ? 0 : 900;
-  d3.selectAll('.scrolly-step').classed('is-active', (d, i) => i === n);
+  d3.selectAll('.scrolly-card').classed('is-active', (d, i) => i === n).attr('aria-hidden', (d, i) => i !== n);
   ctx.gtClip.transition().duration(dur).ease(d3.easeCubicInOut).attr('width', ctx.gtX(st.to === 'now' ? GT.NOW : st.to) + 1);
   ctx.gtBands.transition().duration(dur).style('opacity', st.bands ? 0.18 : 0);
   ctx.gtLabels.transition().duration(dur).style('opacity', st.labels ? 1 : 0);
@@ -509,14 +509,19 @@ function buildCity() {
   ctx.cmpArcs = cmp.append('g');
   ctx.cmpPins = cmp.append('g');
 
-  d3.select('#city-input').on('input change', function () {
-    const p = byLabel.get(this.value.trim());
-    if (p) { state.city = p; drawCity(); }
-  });
-  d3.selectAll('#city-scen-seg button').on('click', function () { state.cs = this.dataset.s; drawCity(); });
+  const label = p => `${p.name}, ${p.country}`;
+  d3.select('#city-input')
+    .on('input change', function () {
+      const p = byLabel.get(this.value.trim());
+      if (p && p !== state.city) { state.city = p; drawCity(true); }
+    })
+    // A filled box makes the browser list only the matching city, so empty it while the reader picks.
+    .on('focus', function () { this.placeholder = this.value || this.placeholder; this.value = ''; })
+    .on('blur', function () { if (!byLabel.has(this.value.trim())) this.value = label(state.city); this.placeholder = 'Start typing a city…'; });
+  d3.selectAll('#city-scen-seg button').on('click', function () { state.cs = this.dataset.s; drawCity(true); });
 
   state.city = byLabel.get('San Diego, United States') || PLACES[0];
-  d3.select('#city-input').property('value', `${state.city.name}, ${state.city.country}`);
+  d3.select('#city-input').property('value', label(state.city));
 }
 
 // Nearest land cell to a place, and its present-day twin under scenario s. offGrid: city too far from any land cell.
@@ -529,7 +534,7 @@ function twinFor(p, s) {
 }
 const offGridMsg = p => `<b>${p.name}</b> is too far from our 2° land grid to match (small islands are not covered). Try a nearby mainland city.`;
 
-function drawCity() {
+function drawCity(animate = false) {
   const p = state.city, S = D.scenarios[state.cs], col = SCEN_INFO[state.cs].color;
   d3.selectAll('#city-scen-seg button').attr('aria-pressed', function () { return this.dataset.s === state.cs; });
   drawCompare();
@@ -555,9 +560,18 @@ function drawCity() {
         `<b>${fD(km)}</b> away.`) + change);
 
   const a = [home.lon, home.lat], b = [twin.lon, twin.lat];
-  ctx.arc.attr('d', geoPath({ type: 'LineString', coordinates: [a, b] })).attr('stroke', col)
-    .attr('stroke-dasharray', novel ? '5 4' : null);
+  const dash = novel ? '5 4' : null;
+  ctx.arc.interrupt().attr('d', geoPath({ type: 'LineString', coordinates: [a, b] })).attr('stroke', col)
+    .attr('stroke-dasharray', dash).attr('stroke-dashoffset', null);
   drawPins(ctx.pins, [{ ll: a, label: p.name, fill: '#16150f' }, { ll: b, label: twinName.replace(/^(near|in) /, ''), fill: col }]);
+  const twinPin = ctx.pins.selectAll('g').filter((d, i) => i === 1).interrupt().style('opacity', 1);
+  if (animate && !GT.REDUCE) {
+    const len = ctx.arc.node().getTotalLength();
+    ctx.arc.attr('stroke-dasharray', `${len} ${len}`).attr('stroke-dashoffset', len)
+      .transition().duration(900).ease(d3.easeCubicInOut).attr('stroke-dashoffset', 0)
+      .on('end', () => ctx.arc.attr('stroke-dasharray', dash).attr('stroke-dashoffset', null));
+    twinPin.style('opacity', 0).transition().delay(800).duration(250).style('opacity', 1);
+  }
 
   const series = v => {
     const cv = v === 'T' ? U().t : U().r;

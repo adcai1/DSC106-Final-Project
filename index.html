@@ -37,15 +37,21 @@
     <p>Climate models run the same Earth forward under different emissions paths. Scroll to follow global temperature from 1850 to 2100.</p>
 
     <div class="scrolly">
-      <div class="scrolly-graphic">
-        <div id="gt-key" class="line-key"></div>
-        <svg id="gt-chart" role="img" aria-label="Global average temperature change from 1850 to 2100 under each emissions path"></svg>
+      <div class="scrolly-sticky">
+        <div class="scrolly-cards">
+          <p class="scrolly-card">For about a century after 1850, global temperature barely moved: small ups and downs around the same average.</p>
+          <p class="scrolly-card">Then the line turns upward. Today the world is already about <b data-gt="now"></b> warmer than in the late 1800s. The dashed lines mark the Paris Agreement&rsquo;s goal (<b data-gt="p15"></b>) and its limit (<b data-gt="p2"></b>).</p>
+          <p class="scrolly-card">From here, the path splits. By 2100, cutting emissions fast holds warming near <b data-gt="low"></b>. Fast, fossil-fuel-driven growth pushes it to <b data-gt="high"></b>.</p>
+          <p class="scrolly-card">Models disagree on exactly how much: the shaded bands show the range across <span data-gt="n"></span> models. <span data-gt="agree"></span></p>
+        </div>
+        <div class="scrolly-graphic">
+          <div id="gt-key" class="line-key"></div>
+          <svg id="gt-chart" role="img" aria-label="Global average temperature change from 1850 to 2100 under each emissions path"></svg>
+        </div>
       </div>
-      <div class="scrolly-steps">
-        <div class="scrolly-step"><p>For about a century after 1850, global temperature barely moved: small ups and downs around the same average.</p></div>
-        <div class="scrolly-step"><p>Then the line turns upward. Today the world is already about <b data-gt="now"></b> warmer than in the late 1800s. The dashed lines mark the Paris Agreement&rsquo;s goal (<b data-gt="p15"></b>) and its limit (<b data-gt="p2"></b>).</p></div>
-        <div class="scrolly-step"><p>From here, the path splits. By 2100, cutting emissions fast holds warming near <b data-gt="low"></b>. Fast, fossil-fuel-driven growth pushes it to <b data-gt="high"></b>.</p></div>
-        <div class="scrolly-step"><p>Models disagree on exactly how much: the shaded bands show the range across <span data-gt="n"></span> models. <span data-gt="agree"></span></p></div>
+      <!-- Invisible scroll triggers: each one that crosses mid-screen switches the card and chart step. -->
+      <div class="scrolly-steps" aria-hidden="true">
+        <div class="scrolly-step"></div><div class="scrolly-step"></div><div class="scrolly-step"></div><div class="scrolly-step"></div>
       </div>
     </div>
     <p class="caption" id="gt-caption"></p>
@@ -55,7 +61,7 @@
   </section>
 
   <!--(main interactive)-->
-  <section class="chapter">
+  <section class="chapter chapter-center">
     <h2>Where, and when, the change lands</h2>
     <p>But a single global number hides a lot: warming is not spread evenly across the map or across the year. Switch the emissions path, pick a month, or press play, and watch where the change lands. Hover any cell for details, and drag or zoom in to look at a region up close.</p>
 
