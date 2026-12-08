@@ -136,8 +136,9 @@ function drawPins(sel, pins, t = d3.zoomIdentity) {
   const boxes = [], box = (d, right, ly) => { const w = d.label.length * 7.2;
     return right ? [d.x + 10, d.x + 10 + w, ly - 11, ly + 3] : [d.x - 10 - w, d.x - 10, ly - 11, ly + 3]; };
   const free = b => !boxes.some(o => b[0] < o[1] && o[0] < b[1] && b[2] < o[3] && o[2] < b[3]);
+  for (const d of pins) [d.x, d.y] = t.apply(projection(d.ll));
+  for (const d of pins) boxes.push([d.x - 8, d.x + 8, d.y - 8, d.y + 8]); // dots count too: no label may cover another pin
   for (const d of pins) {
-    [d.x, d.y] = t.apply(projection(d.ll));
     const pref = d.x < MW * 0.7;
     let ly = d.y + 4, side = [pref, !pref].find(r => free(box(d, r, ly)));
     if (side === undefined) { side = pref; while (!free(box(d, side, ly))) ly += 15; }
@@ -600,12 +601,18 @@ function hoverCell(e, c) {
 function showTip(e, html, tint) {
   tooltip.attr('hidden', null).html(html).style('border-color', tint || null).style('border-width', tint ? '2px' : null)
     .style('left', Math.min(e.clientX + 14, window.innerWidth - 285) + 'px')
-    .style('top', (e.clientY + 14) + 'px');
+    .style('top', Math.max(8, Math.min(e.clientY + 14, window.innerHeight - tooltip.node().offsetHeight - 8)) + 'px'); // tall cards stay on screen
 }
 
 // ---------- controls ----------
 function buildControls() {
   d3.selectAll('#unit-seg button').on('click', function () { state.u = this.dataset.u; refresh(); });
+  // Once the header scrolls away, pin the same units switch to the bottom-right corner so it is always at hand.
+  const hero = document.querySelector('.hero'), units = d3.select('.hero > .controls');
+  if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => {
+    hero.style.minHeight = e.isIntersecting ? '' : hero.offsetHeight + 'px'; // on phones the switch is in the header's flow: keep its space
+    units.classed('units-float', !e.isIntersecting);
+  }).observe(hero);
   d3.selectAll('#var-seg button').on('click', function () { state.v = this.dataset.v; render(true); });
   d3.selectAll('#scen-seg button').on('click', function () { state.s = this.dataset.s; render(true); });
   d3.select('#month-seg').selectAll('button').data(d3.range(13)).join('button')
@@ -757,6 +764,30 @@ function twinFor(p, s) {
   const twin = cells[S.twin[home.i]];
   return { s, home, offGrid, twin, km: S.km[home.i], novel: S.dist[home.i] > D.novel_threshold, twinName: placeName(twin).title };
 }
+// What the projected change means day to day, from the city's own cell: today vs 2081–2100.
+// The effects are the general ones IPCC AR6 ties to each kind of change, not a forecast for this town.
+function changeCard(p, home, s, twinName, novel, km) {
+  const S = D.scenarios[s], Tn = D.present_clim.T[home.i], Tf = S.T[home.i], Pn = D.present_clim.P[home.i], Pf = S.P[home.i];
+  const freezing = T => T.filter(t => t < 0).length;
+  const hot = [d3.max(Tn), d3.max(Tf)], fz = [freezing(Tn), freezing(Tf)];
+  const dry = [d3.min(Pn), d3.min(Pf)], wet = [d3.max(Pn), d3.max(Pf)];
+  // Rain counts as changed only if it moves 10% and at least 0.1 mm/day, so near-zero months don't trigger it.
+  const moved = ([a, b]) => (Math.abs(b - a) >= 0.1 && Math.abs(b - a) >= 0.1 * a ? Math.sign(b - a) : 0);
+  const rows = [
+    [`Hottest month: ${fT(hot[0])} → <b>${fT(hot[1])}</b>`, hot[1] - hot[0] < 1 ? null : hot[1] >= 25
+      ? 'More dangerous heat waves: more heat illness, especially for outdoor workers and older people, and higher cooling bills.'
+      : 'Warmer summers and a longer growing season.'],
+    fz[0] > 0 && [`Months below freezing: ${fz[0]} → <b>${fz[1]}</b>`, fz[1] < fz[0] ? 'Shorter winters: less snow and ice, and pests that cold used to kill off can survive.' : null],
+    dry[0] + dry[1] >= 0.1 && [`Driest month: ${fR(dry[0])} → <b>${fR(dry[1])}</b>`, moved(dry) < 0 ? 'Drier dry season: more strain on water supplies and crops, and higher wildfire risk.' : null],
+    [`Wettest month: ${fR(wet[0])} → <b>${fR(wet[1])}</b>`, moved(wet) > 0 ? 'Wetter rainy season, which usually comes with heavier downpours and more flooding.' : null],
+  ].filter(Boolean);
+  const end = novel ? 'No place on Earth has this climate today, so there is no town to learn from.'
+    : km < 250 ? `The best match is still close to home: ${twinName}.`
+    : `People ${twinName} live with this climate today.`;
+  return `<b class="big">What changes in ${p.name}</b><div class="card-sub">2081–2100, ${SCEN_INFO[s].word} emissions</div>` +
+    rows.map(([fact, so]) => `<div class="card-row">${fact}${so ? `<div class="card-so">${so}</div>` : ''}</div>`).join('') +
+    `<div class="card-end">${end}</div><div class="card-note">Effects are the general ones IPCC AR6 links to each change, not a local forecast.</div>`;
+}
 const offGridMsg = p => `<b>${p.name}</b> is too far from our 2° land grid to match (small islands are not covered). Try a nearby mainland city.`;
 
 function drawCity(animate = false) {
@@ -782,7 +813,9 @@ function drawCity(animate = false) {
     : km < 250 // the twin is the home cell or its neighbor
       ? `Under ${path}, the best match for <b>${p.name}</b>’s 2081–2100 climate is still close to home: no other place on Earth today fits better.`
       : `Under ${path}, <b>${p.name}</b> in 2081–2100 would feel most like the area <b>${twinName}</b> does today, ` +
-        `<b>${fD(km)}</b> away.`) + change);
+        `<b>${fD(km)}</b> away.`) + change +
+    `<span class="cue">Hover or tap the colored pin to see what that means day to day.</span>`);
+  ctx.cityCard = changeCard(p, home, state.cs, twinName, novel, km);
 
   const a = [home.lon, home.lat], b = [twin.lon, twin.lat];
   ctx.arcNovel = novel;
@@ -795,7 +828,9 @@ function drawCity(animate = false) {
   ctx.cityKey = key;
   const svg = ctx.citySvg.interrupt();
   drawPins(ctx.pins, ctx.cityPinData, ctx.cityT);
-  const twinPin = ctx.pins.selectAll('g').filter((d, i) => i === 1).interrupt().style('opacity', 1);
+  const twinPin = ctx.pins.selectAll('g').filter((d, i) => i === 1).interrupt().style('opacity', 1)
+    .style('cursor', 'help').on('mousemove click', e => showTip(e, ctx.cityCard, col))
+    .on('mouseleave', () => tooltip.attr('hidden', true));
   if (changed && animate && !GT.REDUCE) {
     // Start close on the city, then pull back to fit the twin while the line draws out to it.
     svg.call(ctx.cityZoom.transform, fitView([projection(a)], 55, 28, 10));

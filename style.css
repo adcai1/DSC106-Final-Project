@@ -23,6 +23,9 @@ h1 { font-size: 44px; line-height: 1.1; margin: 0 0 10px; letter-spacing: -0.02e
 .byline { color: var(--muted); font-size: 14px; margin: 0; }
 .hero { position: relative; }
 .hero > .controls { position: absolute; top: 0; right: 0; margin: 0; }
+.hero > .controls.units-float { position: fixed; top: auto; right: 16px; bottom: 16px; margin: 0; z-index: 20; background: var(--paper);
+  padding: 6px 8px 6px 12px; border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,0.12); animation: float-in 0.25s ease-out; }
+@keyframes float-in { from { opacity: 0; transform: translateY(8px); } }
 
 .hook-stage { height: 150vh; margin-bottom: -30vh; } /* the chart section rises into view while the hook fades */
 .hook { position: sticky; top: 10vh; height: 80vh; display: flex; flex-direction: column; justify-content: center;
@@ -147,7 +150,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .scrolly-steps { pointer-events: none; }
 .scrolly-step { height: 65vh; }
 .scrolly-step:last-child { height: 85vh; } /* room to finish the last step before the panel scrolls away */
-@media (prefers-reduced-motion: reduce) { .scrolly-card { transition: none; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .scrolly-card { transition: none; transform: none; } .hero > .controls.units-float { animation: none; } }
 .gt-line { fill: none; stroke-width: 2.4; stroke-linejoin: round; }
 .gt-ref { stroke: var(--muted); stroke-dasharray: 4 4; }
 .gt-today { stroke: var(--ink-2); stroke-dasharray: 2 3; }
@@ -155,6 +158,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .gt-note { font: 11px var(--sans); fill: var(--muted); }
 .gt-rule { stroke: var(--ink); stroke-width: 1; pointer-events: none; }
 .cmp-tiles { max-width: none; }
+#gt-caption, #tiles-intro, #tiles { max-width: none; } /* as wide as the tiles, so the tiles come into view sooner */
 .cmp-tiles .num { font-size: 28px; }
 .line-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
 .line-key span { display: inline-flex; align-items: center; gap: 6px; }
@@ -169,6 +173,12 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   box-shadow: 0 4px 14px rgba(0,0,0,0.12); padding: 8px 10px; font-size: 12.5px; line-height: 1.45; max-width: 270px; z-index: 10; }
 .tooltip b { font-weight: 600; }
 .tooltip .big { font-size: 16px; font-weight: 700; }
+.tooltip .card-sub, .tooltip .card-note { color: var(--muted); font-size: 11.5px; }
+.tooltip .card-row { margin-top: 7px; }
+.tooltip .card-so { color: var(--ink-2); }
+.tooltip .card-end { margin-top: 8px; font-style: italic; }
+.tooltip .card-note { margin-top: 6px; }
+.summary .cue { display: block; margin-top: 4px; font-size: 13px; font-weight: 400; color: var(--muted); }
 
 .writeup { margin-top: 88px; padding-top: 24px; border-top: 2px solid var(--ink); }
 .writeup h3 { font-size: 18px; margin: 24px 0 8px; }
