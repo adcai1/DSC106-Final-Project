@@ -24,10 +24,13 @@ h1 { font-size: 44px; line-height: 1.1; margin: 0 0 10px; letter-spacing: -0.02e
 .hero { position: relative; }
 .hero > .controls { position: absolute; top: 0; right: 0; margin: 0; }
 
-.hook { margin: 56px 0 24px; padding: 28px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
-.hook-line { font-size: 30px; line-height: 1.3; margin: 0 0 12px; max-width: 900px; }
+.hook-stage { height: 150vh; margin-bottom: -30vh; } /* the chart section rises into view while the hook fades */
+.hook { position: sticky; top: 10vh; height: 80vh; display: flex; flex-direction: column; justify-content: center;
+  align-items: center; text-align: center; will-change: opacity, transform; pointer-events: none; }
+.hook-line { font-size: 34px; line-height: 1.3; margin: 0 0 16px; max-width: 900px; }
 .hook-line strong { color: var(--accent); font-weight: 600; }
-.hook-sub { color: var(--ink-2); margin: 0; max-width: 720px; }
+.hook-sub { color: var(--ink-2); margin: 0; max-width: 680px; }
+.hook-cue { font: 600 11px var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 36px 0 0; }
 
 .chapter { margin: 64px 0; }
 h2 { font-size: 28px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
@@ -148,7 +151,7 @@ footer { margin-top: 56px; font-size: 12px; color: var(--muted); border-top: 1px
 
 @media (max-width: 820px) {
   h1 { font-size: 32px; }
-  .hook-line { font-size: 22px; }
+  .hook-line { font-size: 24px; }
   .hero > .controls { position: static; margin: 16px 0 0; } /* no room beside the title on small screens */
   .city-charts { grid-template-columns: 1fr; }
   .scrolly-sticky { top: 0; grid-template-columns: 1fr; grid-template-areas: "graphic" "cards"; gap: 12px; padding-top: 8px; background: var(--paper); }

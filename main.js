@@ -66,6 +66,7 @@ Promise.all([d3.json('data/twins.json'), d3.json('data/places.json')]).then(([tw
   buildNovel();
   refresh();
   loadGlobalTemp();
+  setupHook();
 }).catch(err => {
   d3.select('#summary').text('Could not load the data: ' + err.message);
   console.error(err);
@@ -150,6 +151,22 @@ function drawTiles() {
   t.select('.num').text(d => fdT(d.val));
   t.select('.lab').html(d => `<b>${SCEN_INFO[d.s].word} emissions</b> (${SCEN_INFO[d.s].code})`);
   t.select('.desc').text(d => SCEN_INFO[d.s].desc);
+}
+
+// The hook stays pinned mid-screen, then fades and lifts away over the last part of its stage.
+function setupHook() {
+  const stage = document.querySelector('.hook-stage'), hook = stage.querySelector('.hook');
+  const update = () => {
+    const travelled = hook.getBoundingClientRect().top - stage.getBoundingClientRect().top;
+    const t = Math.min(1, Math.max(0, travelled / (stage.offsetHeight - hook.offsetHeight)));
+    const fade = Math.min(1, Math.max(0, (t - 0.4) / 0.6));
+    hook.style.opacity = 1 - fade;
+    hook.style.transform = GT.REDUCE ? '' : `translateY(${-30 * fade}px)`;
+  };
+  let queued = false;
+  addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; update(); }); } }, { passive: true });
+  addEventListener('resize', update);
+  update();
 }
 
 // ---------- section 1: global temperature, 1850-2100 (data/global_temp.json from scripts/global_temp.py) ----------
