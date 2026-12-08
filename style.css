@@ -21,6 +21,8 @@ code { font-size: 0.85em; background: var(--panel); padding: 1px 4px; border-rad
 .kicker { font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
 h1 { font-size: 44px; line-height: 1.1; margin: 0 0 10px; letter-spacing: -0.02em; max-width: 820px; }
 .byline { color: var(--muted); font-size: 14px; margin: 0; }
+.hero { position: relative; }
+.hero > .controls { position: absolute; top: 0; right: 0; margin: 0; }
 
 .hook { margin: 56px 0 24px; padding: 28px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 .hook-line { font-size: 30px; line-height: 1.3; margin: 0 0 12px; max-width: 900px; }
@@ -58,6 +60,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .summary { font-size: 17px; font-weight: 500; margin: 14px 0 6px; min-height: 2.6em; max-width: 900px; }
 .summary b { color: var(--accent); }
+.controls-center { justify-content: center; }
+.controls-center .control-month { flex-basis: 100%; justify-content: center; } /* own row, centered under Show + Emissions */
+#summary { text-align: center; margin-left: auto; margin-right: auto; }
 
 .map-top { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; }
 .zoom-hint { font-family: var(--sans); font-size: 12px; color: var(--muted); margin: 0 0 6px; }
@@ -133,12 +138,13 @@ footer { margin-top: 56px; font-size: 12px; color: var(--muted); border-top: 1px
 @media (max-width: 820px) {
   h1 { font-size: 32px; }
   .hook-line { font-size: 22px; }
+  .hero > .controls { position: static; margin: 16px 0 0; } /* no room beside the title on small screens */
   .city-charts { grid-template-columns: 1fr; }
   .scrolly { grid-template-columns: 1fr; grid-template-areas: "graphic" "steps"; gap: 0; }
   .scrolly-graphic { top: 0; z-index: 2; padding-top: 8px; }
   .scrolly-steps { padding: 10vh 0 20vh; }
   .scrolly-step { min-height: 60vh; }
-  .seg.months { flex-wrap: wrap; }
+  .seg.months { flex-wrap: wrap; justify-content: center; }
   .control-month { flex-wrap: wrap; }
   .tiles { grid-template-columns: 1fr; }
 }

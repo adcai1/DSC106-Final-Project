@@ -114,7 +114,9 @@ function placeName(c) {
     if (d < 300 && score < bestD) { bestD = score; best = p; }
   }
   const ll = `${Math.abs(c.lat)}°${c.lat >= 0 ? 'N' : 'S'}, ${Math.abs(c.lon)}°${c.lon >= 0 ? 'E' : 'W'}`;
-  return best ? { title: `near ${best.name}, ${best.country}`, ll } : { title: ll, ll: '' };
+  if (best) return { title: `near ${best.name}, ${best.country}`, ll };
+  const country = ctx.country && ctx.country[c.i];
+  return country ? { title: `in ${country}`, ll } : { title: ll, ll: '' };
 }
 
 // Pins with labels on a static (unzoomed) map.
@@ -315,7 +317,12 @@ function buildMap() {
     .on('mouseleave', () => { tooltip.attr('hidden', true); ctx.hoverRing.attr('d', null); });
   const borders = g.append('path').attr('class', 'borders');
   // Borders are decoration: load them on their own so the map still works if this request fails.
-  d3.json(COUNTRIES_URL).then(geo => borders.attr('d', cellBorders(geo))).catch(err => console.warn('Country borders not loaded:', err));
+  d3.json(COUNTRIES_URL).then(geo => {
+    const { d, owner } = cellBorders(geo);
+    borders.attr('d', d);
+    ctx.country = owner.map(k => (k >= 0 ? geo.features[k].properties.NAME : null)); // names for cells with no nearby city
+    refresh();
+  }).catch(err => console.warn('Country borders not loaded:', err));
   ctx.hoverRing = g.append('path').attr('class', 'hover-ring');
   ctx.maxG = svg.append('g'); // outside the zoom group so the label keeps its size
 
@@ -360,7 +367,7 @@ function cellBorders(geo) {
       }
     }
   }
-  return d;
+  return { d, owner };
 }
 const rewind = geom => ({ ...geom, coordinates: geom.type === 'Polygon'
   ? geom.coordinates.map(r => [...r].reverse()) : geom.coordinates.map(p => p.map(r => [...r].reverse())) });
@@ -395,6 +402,7 @@ function drawMaxMark(vals) {
     g.append('text').attr('class', 'max-label'); return g;
   });
   g.select('text').text(`Largest change: ${VARS[state.v].fmt(vals[k])}`);
+  g.select('circle').style('filter', `drop-shadow(0 0 4px ${VARS[state.v].color(vals[k])}) drop-shadow(0 0 8px ${VARS[state.v].color(vals[k])})`);
   positionMaxMark();
 }
 
@@ -453,12 +461,12 @@ function hoverCell(e, c) {
   const f = state.v === 'T' ? fT : fR;
   showTip(e, `<b>${nm.title}</b>${nm.ll ? `<br><span style="color:#7d7a70">${nm.ll}</span>` : ''}` +
     `<br><span class="big">${V.fmt(vals[c.i])}</span> ${V.name}, ${state.m === 0 ? 'annual' : MONTH_LONG[state.m]}` +
-    `<br>${f(a)} today → ${f(b)} in 2081–2100 (${SCEN_INFO[state.s].word})`);
+    `<br>${f(a)} today → ${f(b)} in 2081–2100 (${SCEN_INFO[state.s].word})`, V.color(vals[c.i]));
   ctx.hoverRing.attr('d', cellPath(c));
 }
 
-function showTip(e, html) {
-  tooltip.attr('hidden', null).html(html)
+function showTip(e, html, tint) {
+  tooltip.attr('hidden', null).html(html).style('border-color', tint || null).style('border-width', tint ? '2px' : null)
     .style('left', Math.min(e.clientX + 14, window.innerWidth - 285) + 'px')
     .style('top', (e.clientY + 14) + 'px');
 }
@@ -549,14 +557,14 @@ function drawCity() {
   const a = [home.lon, home.lat], b = [twin.lon, twin.lat];
   ctx.arc.attr('d', geoPath({ type: 'LineString', coordinates: [a, b] })).attr('stroke', col)
     .attr('stroke-dasharray', novel ? '5 4' : null);
-  drawPins(ctx.pins, [{ ll: a, label: p.name, fill: '#16150f' }, { ll: b, label: twinName.replace(/^near /, ''), fill: col }]);
+  drawPins(ctx.pins, [{ ll: a, label: p.name, fill: '#16150f' }, { ll: b, label: twinName.replace(/^(near|in) /, ''), fill: col }]);
 
   const series = v => {
     const cv = v === 'T' ? U().t : U().r;
     return [
       { key: `${p.name} today`, vals: D.present_clim[v][home.i].map(cv), stroke: '#7d7a70' },
       { key: `${p.name} 2081–2100`, vals: S[v][home.i].map(cv), stroke: col, width: 3 },
-      { key: `${twinName.replace(/^near /, '')} today`, vals: D.present_clim[v][twin.i].map(cv), stroke: col, dash: '5 4' },
+      { key: `${twinName.replace(/^(near|in) /, '')} today`, vals: D.present_clim[v][twin.i].map(cv), stroke: col, dash: '5 4' },
     ];
   };
   d3.select('#city-key').selectAll('span').data(series('T')).join(enter => {
