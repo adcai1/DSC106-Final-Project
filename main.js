@@ -120,15 +120,25 @@ function placeName(c) {
   return country ? { title: `in ${country}`, ll } : { title: ll, ll: '' };
 }
 
-// Pins with labels on a static (unzoomed) map.
-function drawPins(sel, pins) {
+// Pins with labels; t is the map's zoom transform. Labels that would overlap are pushed down a line.
+function drawPins(sel, pins, t = d3.zoomIdentity) {
+  // Label boxes (width estimated from text length); try the preferred side, then the other side, then move down.
+  const boxes = [], box = (d, right, ly) => { const w = d.label.length * 7.2;
+    return right ? [d.x + 10, d.x + 10 + w, ly - 11, ly + 3] : [d.x - 10 - w, d.x - 10, ly - 11, ly + 3]; };
+  const free = b => !boxes.some(o => b[0] < o[1] && o[0] < b[1] && b[2] < o[3] && o[2] < b[3]);
+  for (const d of pins) {
+    [d.x, d.y] = t.apply(projection(d.ll));
+    const pref = d.x < MW * 0.7;
+    let ly = d.y + 4, side = [pref, !pref].find(r => free(box(d, r, ly)));
+    if (side === undefined) { side = pref; while (!free(box(d, side, ly))) ly += 15; }
+    d.right = side; d.ly = ly; boxes.push(box(d, side, ly));
+  }
   sel.selectAll('g').data(pins)
     .join(enter => { const g = enter.append('g'); g.append('circle').attr('r', 6); g.append('text').attr('class', 'max-label'); return g; })
     .each(function (d) {
-      const [x, y] = projection(d.ll), right = x < MW * 0.7;
       const g = d3.select(this);
-      g.select('circle').attr('cx', x).attr('cy', y).attr('fill', d.fill).attr('stroke', '#fff').attr('stroke-width', 2);
-      g.select('text').attr('x', x + (right ? 10 : -10)).attr('y', y + 4).attr('text-anchor', right ? 'start' : 'end').text(d.label);
+      g.select('circle').attr('cx', d.x).attr('cy', d.y).attr('fill', d.fill).attr('stroke', '#fff').attr('stroke-width', 2);
+      g.select('text').attr('x', d.x + (d.right ? 10 : -10)).attr('y', d.ly).attr('text-anchor', d.right ? 'start' : 'end').text(d.label);
     });
 }
 
@@ -170,7 +180,7 @@ function setupHook() {
 }
 
 // ---------- section 1: global temperature, 1850-2100 (data/global_temp.json from scripts/global_temp.py) ----------
-const GT = { W: 860, H: 380, M: { t: 16, r: 120, b: 26, l: 46 }, PARIS: [1.5, 2],
+const GT = { W: 860, H: 470, M: { t: 16, r: 120, b: 26, l: 46 }, PARIS: [1.5, 2],
   NOW: Math.min(new Date().getFullYear(), 2100), REDUCE: window.matchMedia('(prefers-reduced-motion: reduce)').matches };
 
 function loadGlobalTemp() {
@@ -202,6 +212,13 @@ function loadGlobalTemp() {
 }
 
 function buildGT() {
+  // Fill the screen below the pinned panel's top: pick the chart's height from the space available.
+  // shortcut: sized once at load, so resizing the window keeps the old height until reload.
+  const box = document.querySelector('.scrolly-graphic');
+  if (innerWidth > 820) {
+    const avail = innerHeight * 0.80 - document.getElementById('gt-key').offsetHeight - 24;
+    GT.H = Math.round(Math.min(860, Math.max(380, GT.W * avail / box.clientWidth)));
+  }
   const { W, H, M } = GT;
   const svg = d3.select('#gt-chart').attr('viewBox', [0, 0, W, H]);
   ctx.gtX = d3.scaleLinear([1850, 2100], [M.l, W - M.r]);
@@ -260,6 +277,36 @@ function setupScrolly() {
     for (const e of entries) if (e.isIntersecting) gtStep([...steps].indexOf(e.target));
   }, { rootMargin: '-50% 0px -50% 0px' });
   steps.forEach(el => io.observe(el));
+  setupCardProgress();
+}
+
+// Rounded outline starting at the bottom-left corner and running clockwise; drawn inside the card.
+function ringPath(w, h, r = 8, s = 1.5) {
+  const x0 = s, y0 = s, x1 = w - s, y1 = h - s;
+  return `M${x0},${y1 - r}V${y0 + r}A${r},${r} 0 0 1 ${x0 + r},${y0}H${x1 - r}A${r},${r} 0 0 1 ${x1},${y0 + r}` +
+    `V${y1 - r}A${r},${r} 0 0 1 ${x1 - r},${y1}H${x0 + r}A${r},${r} 0 0 1 ${x0},${y1 - r}`;
+}
+
+// How far the reader is through the pinned chart section (0 → 1) sets how much of the outline is red.
+function setupCardProgress() {
+  const scrolly = document.querySelector('.scrolly'), sticky = scrolly.querySelector('.scrolly-sticky');
+  const rings = d3.selectAll('.scrolly-card').append('svg').attr('class', 'card-ring').attr('aria-hidden', true);
+  rings.append('path').attr('class', 'track');
+  rings.append('path').attr('class', 'prog').attr('pathLength', 1);
+  const update = () => {
+    const top = parseFloat(getComputedStyle(sticky).top) || 0, r = scrolly.getBoundingClientRect();
+    const p = Math.min(1, Math.max(0, (top - r.top) / (scrolly.offsetHeight - sticky.offsetHeight)));
+    rings.each(function () {
+      const card = this.parentNode, d = ringPath(card.offsetWidth, card.offsetHeight);
+      d3.select(this).selectAll('path').attr('d', d);
+      d3.select(this).select('.prog').attr('stroke-dasharray', `${p} 1`);
+    });
+  };
+  let queued = false;
+  addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; update(); }); } }, { passive: true });
+  addEventListener('resize', update);
+  ctx.cardProgress = update;
+  update();
 }
 
 function drawGT() {
@@ -293,6 +340,7 @@ function drawGT() {
   d3.select('[data-gt=agree]').text(gt.agree.warm && gt.agree.ordered
     ? `But all ${gt.models.length} agree on the direction, and on the order: the more we emit, the warmer it gets.`
     : gt.agree.warm ? `But all ${gt.models.length} agree that every path ends warmer than the late 1800s.` : '');
+  if (ctx.cardProgress) ctx.cardProgress();
   d3.select('#gt-caption').text(`Change in global average surface air temperature (land and ocean) from the 1850–1900 average. ` +
     `Lines are the median of ${gt.models.length} CMIP6 models (${gt.models.join(', ')}); bands show the lowest to highest model. ` +
     `The maps below use GFDL-ESM4, which warms less than most of these models.`);
@@ -318,9 +366,10 @@ function cellPath(c) {
 // Gray land + sphere background for the static maps.
 function baseMap(sel, cls = 'city-cell') {
   const svg = d3.select(sel).attr('viewBox', [0, 0, MW, MH]);
-  svg.append('path').attr('class', 'sphere').attr('d', geoPath({ type: 'Sphere' }));
-  const cs = svg.append('g').selectAll('path').data(cells).join('path').attr('class', cls).attr('d', cellPath);
-  return { svg, cs };
+  const g = svg.append('g');
+  g.append('path').attr('class', 'sphere').attr('d', geoPath({ type: 'Sphere' }));
+  const cs = g.append('g').selectAll('path').data(cells).join('path').attr('class', cls).attr('d', cellPath);
+  return { svg, g, cs };
 }
 
 function buildMap() {
@@ -522,9 +571,10 @@ function buildCity() {
   const city = baseMap('#city-map').svg;
   ctx.arc = city.append('path').attr('class', 'twin-arc');
   ctx.pins = city.append('g');
-  const cmp = baseMap('#cmp-map').svg;
-  ctx.cmpArcs = cmp.append('g');
-  ctx.cmpPins = cmp.append('g');
+  const cmp = baseMap('#cmp-map');
+  ctx.cmpG = cmp.g;
+  ctx.cmpArcs = cmp.g.append('g');   // zooms with the map
+  ctx.cmpPins = cmp.svg.append('g'); // placed with the zoom, so pins and labels keep their size
 
   const label = p => `${p.name}, ${p.country}`;
   d3.select('#city-input')
@@ -554,7 +604,7 @@ const offGridMsg = p => `<b>${p.name}</b> is too far from our 2° land grid to m
 function drawCity(animate = false) {
   const p = state.city, S = D.scenarios[state.cs], col = SCEN_INFO[state.cs].color;
   d3.selectAll('#city-scen-seg button').attr('aria-pressed', function () { return this.dataset.s === state.cs; });
-  drawCompare();
+  drawCompare(animate);
   const { home, offGrid, twin, km, novel, twinName } = twinFor(p, state.cs);
   if (offGrid) {
     d3.select('#city-summary').html(offGridMsg(p));
@@ -671,7 +721,7 @@ function drawNovel() {
 }
 
 // ---------- section 5: the same city under all three emissions paths ----------
-function drawCompare() {
+function drawCompare(animate = false) {
   const p = state.city, rows = SCEN.map(s => twinFor(p, s));
   d3.select('#cmp-city').text(p.name);
   if (rows[0].offGrid) {
@@ -690,12 +740,25 @@ function drawCompare() {
   ctx.cmpArcs.selectAll('path').data([...rows].reverse(), r => r.s).join('path').attr('class', 'twin-arc')
     .attr('stroke', r => SCEN_INFO[r.s].color).attr('stroke-dasharray', r => r.novel ? '5 4' : null)
     .attr('d', r => geoPath({ type: 'LineString', coordinates: [homeLL, [r.twin.lon, r.twin.lat]] }));
+  // Zoom to fit the city and its twins, so nearby twins don't pile up (at least ~1/5 of the map stays in view).
+  const pts = [homeLL, ...rows.map(r => [r.twin.lon, r.twin.lat])].map(p => projection(p));
+  const [x0, x1] = d3.extent(pts, p => p[0]), [y0, y1] = d3.extent(pts, p => p[1]);
+  const k = Math.max(1, Math.min(MW / (Math.max(x1 - x0, 170) * 1.5), MH / (Math.max(y1 - y0, 85) * 1.5)));
+  const tx = Math.min(0, Math.max(MW - k * MW, MW / 2 - k * (x0 + x1) / 2));
+  const ty = Math.min(0, Math.max(MH - k * MH, MH / 2 - k * (y0 + y1) / 2));
+  const zt = d3.zoomIdentity.translate(tx, ty).scale(k), moved = String(zt) !== ctx.cmpT;
+  ctx.cmpT = String(zt);
+  const dur = animate && moved && !GT.REDUCE ? 700 : 0;
+  ctx.cmpG.transition().duration(dur).ease(d3.easeCubicInOut).attr('transform', zt);
+  ctx.cmpPins.interrupt().style('opacity', dur ? 0 : 1);
+  if (dur) ctx.cmpPins.transition().delay(dur).duration(200).style('opacity', 1);
+
   // One pin per distinct twin cell; scenarios whose twin is the home cell are named on the home pin.
   const words = rs => rs.map(r => SCEN_INFO[r.s].word).join(', ');
   const atHome = rows.filter(r => r.twin.i === r.home.i);
   drawPins(ctx.cmpPins, [{ ll: homeLL, label: p.name + (atHome.length ? ` (${words(atHome)})` : ''), fill: '#16150f' },
     ...d3.groups(rows.filter(r => r.twin.i !== r.home.i), r => r.twin.i).map(([, rs]) =>
-      ({ ll: [rs[0].twin.lon, rs[0].twin.lat], label: words(rs), fill: SCEN_INFO[rs[rs.length - 1].s].color }))]);
+      ({ ll: [rs[0].twin.lon, rs[0].twin.lat], label: words(rs), fill: SCEN_INFO[rs[rs.length - 1].s].color }))], zt);
 
   const tNow = mean(D.present_clim.T[rows[0].home.i]);
   const t = d3.select('#cmp-tiles').selectAll('div.tile').data(rows, r => r.s).join(enter => {
