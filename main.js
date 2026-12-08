@@ -15,7 +15,7 @@ for (const v of Object.values(SCEN_INFO)) v.Word = v.word[0].toUpperCase() + v.w
 const MONTH_SHORT = ['Year', 'J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const MONTH_LONG = ['the year as a whole', 'January', 'February', 'March', 'April', 'May', 'June', 'July',
   'August', 'September', 'October', 'November', 'December'];
-const P_FLOOR = 0.1; // mm/day: baseline floor so % change in near-zero-rain months does not explode
+const DRY = 0.25; // mm/day: below this much rain today, a percent change is meaningless (0.1 → 0.3 is +200%), so the cell is gray
 
 const UNITS = {
   us: { T: '°F', t: c => c * 9 / 5 + 32, dt: c => c * 9 / 5, D: 'mi', d: km => km * 0.621371,
@@ -38,7 +38,7 @@ const VARS = {
   },
   P: {
     name: 'rainfall', fmt: v => d3.format('+.0f')(v) + '%',
-    color: d3.scaleDiverging([-75, 0, 75], d3.interpolateBrBG).clamp(true),
+    color: d3.scaleDiverging([-75, 0, 75], d3.interpolateBrBG).clamp(true).unknown('#c9c5bb'), // gray: too dry to compare
     ticks: [-75, -50, -25, 0, 25, 50, 75],
     legend: () => 'Change in average precipitation, 2081–2100 vs 1995–2014 (%, clipped at ±75%)',
   },
@@ -97,7 +97,7 @@ function values(v, s, m) {
   for (let i = 0; i < cells.length; i++) {
     const a = m === 0 ? mean(now[i]) : now[i][m - 1];
     const b = m === 0 ? mean(fut[i]) : fut[i][m - 1];
-    out[i] = v === 'T' ? b - a : (b - a) / Math.max(a, P_FLOOR) * 100;
+    out[i] = v === 'T' ? b - a : a < DRY ? NaN : (b - a) / a * 100;
   }
   cache.set(key, out);
   return out;
@@ -516,8 +516,8 @@ function render(animate) {
   d3.select('#caption').text(
     `Each cell is a 2° patch of land (${cells.length.toLocaleString()} in all; Antarctica excluded), ` +
     `colored by its change between the 1995–2014 and 2081–2100 averages` +
-    (state.v === 'P' ? `. Percent change uses a ${P_FLOOR} mm/day floor on the baseline so very dry months do not explode, ` +
-      `and the "largest change" marker only considers places with at least 1 mm/day today. ` : '. ') +
+    (state.v === 'P' ? `. Gray cells get under ${fR(DRY)} of rain today, too little for a percent change to mean anything, ` +
+      `and the "largest change" marker only considers places with at least ${fR(1)} today. ` : '. ') +
     `Model: ${D.model} (${D.member}).`);
   d3.selectAll('#var-seg button').attr('aria-pressed', function () { return this.dataset.v === state.v; });
   d3.selectAll('#scen-seg button').attr('aria-pressed', function () { return this.dataset.s === state.s; });
@@ -585,6 +585,8 @@ function drawLegend() {
     .call(d3.axisBottom(x).tickValues(state.v === 'T' ? U().tTicks : V.ticks)
       .tickFormat(v => (v > 0 ? '+' : '') + v + (state.v === 'P' ? '%' : '')).tickSize(3))
     .call(g => g.select('.domain').remove());
+  d3.select('#legend').selectAll('.dry-key').data(state.v === 'P' ? [0] : []).join('span').attr('class', 'dry-key')
+    .html(`<i></i>Too dry to compare (under ${fR(DRY)} today)`);
 }
 
 function hoverCell(e, c) {
@@ -594,7 +596,8 @@ function hoverCell(e, c) {
   const nm = placeName(c);
   const f = state.v === 'T' ? fT : fR;
   showTip(e, `<b>${nm.title}</b>${nm.ll ? `<br><span style="color:#7d7a70">${nm.ll}</span>` : ''}` +
-    `<br><span class="big">${V.fmt(vals[c.i])}</span> ${V.name}, ${state.m === 0 ? 'annual' : MONTH_LONG[state.m]}` +
+    (isNaN(vals[c.i]) ? `<br><span class="big">Too dry to compare</span>` // percent change of almost no rain says nothing
+      : `<br><span class="big">${V.fmt(vals[c.i])}</span> ${V.name}, ${state.m === 0 ? 'annual' : MONTH_LONG[state.m]}`) +
     `<br>${f(a)} today → ${f(b)} in 2081–2100 (${SCEN_INFO[state.s].word})`, V.color(vals[c.i]));
   ctx.hoverRing.attr('d', cellPath(c));
 }
@@ -953,6 +956,7 @@ function drawCompare(animate = false) {
   d3.select('#cmp-city').text(p.name);
   if (rows[0].offGrid) {
     d3.select('#cmp-summary').html(offGridMsg(p));
+    d3.select('#takeaway').html('');
     ctx.cmpArcs.selectAll('path').remove(); ctx.cmpPins.selectAll('g').remove(); d3.select('#cmp-tiles').selectAll('div').remove();
     ctx.cmpPinData = null; ctx.cmpKey = null;
     return;
@@ -963,6 +967,10 @@ function drawCompare(animate = false) {
     : near(r) ? 'a climate that stays close to home' : `a climate twin <b>${fD(r.km)}</b> away`;
   d3.select('#cmp-summary').html(`For <b>${p.name}</b>, the emissions path is the difference between ${far(lo)} ` +
     `under low emissions and ${far(hi)} under high emissions.`);
+  // Closing takeaway, in the reader's own city: warming and distance under the two ends of the range.
+  const warm = r => fdT(mean(D.scenarios[r.s].T[r.home.i]) - mean(D.present_clim.T[r.home.i]));
+  d3.select('#takeaway').html(`For <b>${p.name}</b>, low emissions mean <b>${warm(lo)}</b> and ${far(lo)}. ` +
+    `High emissions mean <b>${warm(hi)}</b> and ${far(hi)}.`);
 
   // Draw high first so the low-emissions arc sits on top.
   ctx.cmpArcs.selectAll('path').data([...rows].reverse(), r => r.s).join('path').attr('class', 'twin-arc')

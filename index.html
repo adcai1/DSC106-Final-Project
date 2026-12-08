@@ -7,15 +7,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=12-08x">
+  <link rel="stylesheet" href="style.css?v=12-08y">
 </head>
 <body>
 <main>
 
   <header class="hero">
-    <p class="kicker">DSC 106 Final Project &middot; Initial prototype</p>
+    <p class="kicker">DSC 106 Final Project</p>
     <h1>Exploring Global Climate Trends and Future Projections</h1>
-    <p class="byline">Andy Cai, Rei Gaddi, Raymond Guo &middot; data: CMIP6</p>
+    <p class="byline">Andy Cai, Rei Gaddi, Raymond Guo &middot; data: CMIP6 &middot;
+      <!-- TODO: replace href with the YouTube video URL --><a id="video-link" href="https://www.youtube.com/">&#9654; Watch our 2-minute video</a></p>
     <div class="controls" role="group" aria-label="Units">
       <div class="control">
         <span class="control-label">Units</span>
@@ -193,10 +194,18 @@
     <p class="caption">Each arc runs from the city to its present-day climate twin under one emissions path; the map zooms to fit them. A dashed arc means even the best match is poor. Temperatures are the change in the city's yearly average, 2081&ndash;2100 vs 1995&ndash;2014.</p>
   </section>
 
+  <section class="chapter chapter-center takeaway">
+    <h2>The one thing to remember</h2>
+    <p>Your climate is going to move. How far it moves is still up to us.</p>
+    <p id="takeaway" class="summary" aria-live="polite"></p>
+    <p>The chart showed that warming is global and that its size is set by emissions. The map showed it lands unevenly. The climate twins turned those numbers into places you can picture. The three paths only pull apart over the coming decades, so the emissions choices made this century decide which future we live in.</p>
+  </section>
+
   <footer>
     Data: CMIP6 (NOAA public dataset on Google Cloud), GFDL-ESM4 r1i1p1f1, monthly <code>tas</code> and <code>pr</code>, regridded to 2&deg; land cells.
     Climate twins: computed with <code>scripts/match.py</code> (monthly temperature and rainfall, 10% rainfall &asymp; 1&deg;C).
     Scenario descriptions: IPCC Sixth Assessment Report (AR6), Working Group I.
+    Global temperature chart: 10 CMIP6 models (named in its caption), monthly <code>tas</code> from the Pangeo CMIP6 catalog on Google Cloud, computed with <code>scripts/global_temp.py</code>.
     Place names, country borders and states/provinces: Natural Earth (public domain). City search: Open-Meteo geocoding API. Built with D3.js.
   </footer>
 </main>
@@ -204,6 +213,6 @@
 <div id="tooltip" class="tooltip" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0"></script>
-<script src="main.js?v=12-08x"></script>
+<script src="main.js?v=12-08y"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@ Reads monthly near-surface air temperature (tas) from the public CMIP6 archive o
 bucket the project already uses), takes an area-weighted global mean for each year, and expresses it as
 the change from that model's own 1850-1900 average (the IPCC's pre-industrial baseline).
 
-Needs: pip install xarray zarr gcsfs pandas numpy
+Needs: pip install xarray zarr gcsfs pandas numpy cftime
 Reading takes a while (about 40 datasets of a few hundred MB each); models that fail are skipped.
 
 Usage: python3 scripts/global_temp.py data/global_temp.json
