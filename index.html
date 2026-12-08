@@ -112,7 +112,7 @@
 
   <section class="chapter chapter-center">
     <h2>So what does this mean for your city?</h2>
-    <p>Pick a city. We look for the place on Earth whose climate <em>today</em> (its monthly temperature and rainfall) best matches what that city is projected to have in 2081&ndash;2100. Any town works: we use the 2&deg; cell of land it falls in.</p>
+    <p>Pick a city. We look for the place on Earth whose climate <em>today</em> (its monthly temperature and rainfall) best matches what that city is projected to have in 2081&ndash;2100.</p>
 
     <div class="controls controls-center" role="group" aria-label="City controls">
       <div class="control">
@@ -132,7 +132,6 @@
     </div>
 
     <p id="city-summary" class="summary" aria-live="polite"></p>
-    <p class="zoom-hint zoom-hint-center">Drag to pan &middot; Ctrl/&#8984; + scroll, pinch, or double-click to zoom &middot; Click any dot to pick that city</p>
     <div class="map-wrap">
       <svg id="city-map" role="img" aria-label="Map linking the city to its present-day climate twin"></svg>
       <div class="zoom-btns" role="group" aria-label="Zoom">
@@ -194,17 +193,6 @@
     </div>
     <div id="cmp-tiles" class="tiles cmp-tiles"></div>
     <p class="caption">Each arc runs from the city to its present-day climate twin under one emissions path; the map zooms to fit them. A dashed arc means even the best match is poor. Temperatures are the change in the city's yearly average, 2081&ndash;2100 vs 1995&ndash;2014.</p>
-  </section>
-
-  <!-- REQUIRED PROTOTYPE WRITEUP -->
-  <section class="writeup">
-    <h2>Prototype writeup</h2>
-
-    <h3>What have we done so far?</h3>
-    <p>We extracted monthly near-surface air temperature (<code>tas</code>) and precipitation (<code>pr</code>) from the CMIP6 GFDL-ESM4 model for the historical run and three future scenarios (SSP1-2.6, SSP2-4.5 and SSP5-8.5). We regridded them to 3,874 two-degree land cells and averaged each calendar month over 1995&ndash;2014 and 2081&ndash;2100. With this data we built an interactive D3 visualization: a map of temperature or rainfall change linked to a latitude profile on the same vertical scale. Readers can switch the emissions path, step through the months or play them as an animation, and hover any cell or latitude for exact values. The color scales stay fixed across scenarios and months, so colors can be compared fairly when the reader switches views. The month buttons currently use one-letter abbreviations, which we may change for readability. We are also working on a zoom feature so readers can look at a region in more detail. Finally, we have laid out the full story structure of the page, from the global headline down to the reader's own city.</p>
-
-    <h3>What will be the most challenging part to design, and why?</h3>
-    <p>The main challenge we face is showing the data without cluttering the visualization. This design problem comes mainly from moving from a single global number down to a local view. A second challenge is showing uncertainty transparently. Right now everything comes from one model, which sits at the low end of CMIP6 warming, and adding more models means deciding whether to show a range, a median or a model picker without cluttering the map. Rainfall is also tricky to encode: percent change exaggerates small changes in very dry months, but absolute change in mm/day hides big shifts in dry regions. Finally, the "your city" view depends on a matching method readers have never seen. We need an interaction that makes "the place whose climate today matches yours in 2100" feel intuitive rather than like a black box. This matters because the story only works if readers can relate it to their own lives without feeling overwhelmed by the data.</p>
   </section>
 
   <footer>
