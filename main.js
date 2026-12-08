@@ -600,12 +600,16 @@ function hoverCell(e, c) {
 }
 
 // centered: put the tip level with the cursor (for tall cards) instead of below it.
-function showTip(e, html, tint, centered = false) {
+// avoid: screen rects (DOMRects) the tip should not cover; it goes right of the cursor, or left if that keeps them clear.
+function showTip(e, html, tint, centered = false, avoid = []) {
   tooltip.attr('hidden', null).html(html).style('border-color', tint || null).style('border-width', tint ? '2px' : null);
-  const h = tooltip.node().offsetHeight, units = document.querySelector('.units-float');
+  const { offsetWidth: w, offsetHeight: h } = tooltip.node(), units = document.querySelector('.units-float');
   const bottom = window.innerHeight - (units ? units.offsetHeight + 24 : 8); // stay clear of the floating units switch
-  tooltip.style('left', Math.min(e.clientX + 14, window.innerWidth - 285) + 'px')
-    .style('top', Math.max(8, Math.min(centered ? e.clientY - h / 2 : e.clientY + 14, bottom - h)) + 'px');
+  const top = Math.max(8, Math.min(centered ? e.clientY - h / 2 : e.clientY + 14, bottom - h));
+  const ok = l => l >= 8 && l + w <= window.innerWidth - 8 &&
+    !avoid.some(r => r.left < l + w && l < r.right && r.top < top + h && top < r.bottom);
+  const left = [e.clientX + 14, e.clientX - 14 - w].find(ok) ?? Math.min(e.clientX + 14, window.innerWidth - w - 8);
+  tooltip.style('left', left + 'px').style('top', top + 'px');
 }
 
 // ---------- controls ----------
@@ -834,7 +838,9 @@ function drawCity(animate = false) {
   const svg = ctx.citySvg.interrupt();
   drawPins(ctx.pins, ctx.cityPinData, ctx.cityT);
   const twinPin = ctx.pins.selectAll('g').filter((d, i) => i === 1).interrupt().style('opacity', 1)
-    .style('cursor', 'help').on('mousemove click', e => showTip(e, ctx.cityCard, col, true))
+    .style('cursor', 'help').on('mousemove click', e => showTip(e, ctx.cityCard, col, true,
+      // keep the home city's pin and label visible
+      ctx.pins.selectAll('g').filter((d, i) => i === 0).selectAll('circle, text').nodes().map(n => n.getBoundingClientRect())))
     .on('mouseleave', () => tooltip.attr('hidden', true));
   if (changed && animate && !GT.REDUCE) {
     // Start close on the city, then pull back to fit the twin while the line draws out to it.

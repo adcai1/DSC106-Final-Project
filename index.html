@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=12-08u">
+  <link rel="stylesheet" href="style.css?v=12-08x">
 </head>
 <body>
 <main>
@@ -97,7 +97,6 @@
 
     <div class="map-top">
       <div id="legend" class="legend"></div>
-      <p class="zoom-hint">Drag to pan &middot; Ctrl/&#8984; + scroll, pinch, or double-click to zoom</p>
     </div>
     <div class="map-wrap">
       <svg id="map" role="img" aria-label="World map of projected change"></svg>
@@ -112,7 +111,7 @@
 
   <section class="chapter chapter-center">
     <h2>So what does this mean for your city?</h2>
-    <p>Pick a city. We look for the place on Earth whose climate <em>today</em> (its monthly temperature and rainfall) best matches what that city is projected to have in 2081&ndash;2100.</p>
+    <p>Pick a city. We look for the place on Earth whose climate <em>today</em> (its monthly temperature and rainfall) best matches what that city is projected to have in 2081&ndash;2100. Any town works: we use the 2&deg; cell of land it falls in.</p>
 
     <div class="controls controls-center" role="group" aria-label="City controls">
       <div class="control">
@@ -181,7 +180,6 @@
       </div>
     </div>
     <p id="cmp-summary" class="summary" aria-live="polite"></p>
-    <p class="zoom-hint zoom-hint-center">Drag to pan &middot; Ctrl/&#8984; + scroll, pinch, or double-click to zoom</p>
     <div class="map-wrap">
       <svg id="cmp-map" role="img" aria-label="Map of the city's climate twin under low, middle and high emissions"></svg>
       <div class="zoom-btns" role="group" aria-label="Zoom">
@@ -206,6 +204,6 @@
 <div id="tooltip" class="tooltip" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0"></script>
-<script src="main.js?v=12-08u"></script>
+<script src="main.js?v=12-08x"></script>
 </body>
 </html>
