@@ -216,8 +216,9 @@ function buildGT() {
   // shortcut: sized once at load, so resizing the window keeps the old height until reload.
   const box = document.querySelector('.scrolly-graphic');
   if (innerWidth > 820) {
-    const avail = innerHeight * 0.80 - document.getElementById('gt-key').offsetHeight - 24;
-    GT.H = Math.round(Math.min(860, Math.max(380, GT.W * avail / box.clientWidth)));
+    // Whole pinned panel (heading + key + chart) fits in ~90% of the screen.
+    const avail = innerHeight * 0.90 - document.querySelector('.scrolly-head').offsetHeight - document.getElementById('gt-key').offsetHeight - 40;
+    GT.H = Math.round(Math.min(700, Math.max(300, GT.W * avail / box.clientWidth)));
   }
   const { W, H, M } = GT;
   const svg = d3.select('#gt-chart').attr('viewBox', [0, 0, W, H]);
@@ -562,19 +563,44 @@ function stop() {
   d3.select('#play').attr('aria-pressed', false).html('&#9654; Play');
 }
 
+// Pan/zoom for a static map: the group g moves, onZoom repositions anything drawn outside it (pins).
+// Buttons #<id>-zoom-in/out/fit/world; fit() returns the view the ↺ button goes back to.
+function zoomable(svg, g, id, onZoom, fit) {
+  const zoom = d3.zoom().scaleExtent([1, 12]).translateExtent([[0, 0], [MW, MH]])
+    .filter(e => (e.type === 'wheel' ? e.ctrlKey || e.metaKey : !e.button)) // plain scrolling still scrolls the page
+    .on('zoom', e => { g.attr('transform', e.transform); onZoom(e.transform); });
+  svg.call(zoom);
+  const go = f => svg.interrupt().transition().duration(400).call(f);
+  d3.select(`#${id}-zoom-in`).on('click', () => go(sel => zoom.scaleBy(sel, 2)));
+  d3.select(`#${id}-zoom-out`).on('click', () => go(sel => zoom.scaleBy(sel, 0.5)));
+  d3.select(`#${id}-zoom-fit`).on('click', () => go(sel => zoom.transform(sel, fit())));
+  d3.select(`#${id}-zoom-world`).on('click', () => go(sel => zoom.transform(sel, d3.zoomIdentity)));
+  return zoom;
+}
+
 // ---------- section 3: your city's climate twin ----------
 function buildCity() {
   const byLabel = new Map();
   for (const p of PLACES) { const k = `${p.name}, ${p.country}`; if (!byLabel.has(k)) byLabel.set(k, p); } // rows are largest-first
   d3.select('#city-list').selectAll('option').data([...byLabel.keys()]).join('option').attr('value', d => d);
 
-  const city = baseMap('#city-map').svg;
-  ctx.arc = city.append('path').attr('class', 'twin-arc');
-  ctx.pins = city.append('g');
+  const city = baseMap('#city-map');
+  ctx.citySvg = city.svg;
+  ctx.arc = city.g.append('path').attr('class', 'twin-arc');
+  ctx.pins = city.svg.append('g'); // outside the zoom group so pins and labels keep their size
+  ctx.cityT = d3.zoomIdentity;
+  ctx.cityZoom = zoomable(city.svg, city.g, 'city', t => {
+    ctx.cityT = t;
+    styleCityArc();
+    if (ctx.cityPinData) drawPins(ctx.pins, ctx.cityPinData, t);
+  }, () => ctx.cityFit);
   const cmp = baseMap('#cmp-map');
-  ctx.cmpG = cmp.g;
+  ctx.cmpSvg = cmp.svg;
   ctx.cmpArcs = cmp.g.append('g');   // zooms with the map
   ctx.cmpPins = cmp.svg.append('g'); // placed with the zoom, so pins and labels keep their size
+  ctx.cmpT = d3.zoomIdentity;
+  ctx.cmpZoom = zoomable(cmp.svg, cmp.g, 'cmp', t => { ctx.cmpT = t; if (ctx.cmpPinData) drawPins(ctx.cmpPins, ctx.cmpPinData, t); },
+    () => ctx.cmpFit);
 
   const label = p => `${p.name}, ${p.country}`;
   d3.select('#city-input')
@@ -589,6 +615,13 @@ function buildCity() {
 
   state.city = byLabel.get('San Diego, United States') || PLACES[0];
   d3.select('#city-input').property('value', label(state.city));
+}
+
+// The section 3 arc scales with the zoom, so keep its on-screen width (and dashes for a poor match) constant.
+function styleCityArc() {
+  const k = ctx.cityT.k;
+  ctx.arc.style('stroke-width', 2.5 / k); // style, not attr: the CSS width would win over an attribute
+  if (!ctx.arcDrawing) ctx.arc.attr('stroke-dasharray', ctx.arcNovel ? `${5 / k} ${4 / k}` : null);
 }
 
 // Nearest land cell to a place, and its present-day twin under scenario s. offGrid: city too far from any land cell.
@@ -608,7 +641,7 @@ function drawCity(animate = false) {
   const { home, offGrid, twin, km, novel, twinName } = twinFor(p, state.cs);
   if (offGrid) {
     d3.select('#city-summary').html(offGridMsg(p));
-    ctx.arc.attr('d', null); ctx.pins.selectAll('g').remove();
+    ctx.arc.attr('d', null); ctx.pins.selectAll('g').remove(); ctx.cityPinData = null; ctx.cityKey = null;
     d3.selectAll('#city-T, #city-P').selectAll('path.city-line').attr('d', null);
     return;
   }
@@ -627,17 +660,31 @@ function drawCity(animate = false) {
         `<b>${fD(km)}</b> away.`) + change);
 
   const a = [home.lon, home.lat], b = [twin.lon, twin.lat];
-  const dash = novel ? '5 4' : null;
-  ctx.arc.interrupt().attr('d', geoPath({ type: 'LineString', coordinates: [a, b] })).attr('stroke', col)
-    .attr('stroke-dasharray', dash).attr('stroke-dashoffset', null);
-  drawPins(ctx.pins, [{ ll: a, label: p.name, fill: '#16150f' }, { ll: b, label: twinName.replace(/^(near|in) /, ''), fill: col }]);
+  ctx.arcNovel = novel;
+  ctx.arcDrawing = false;
+  ctx.arc.interrupt().attr('d', geoPath({ type: 'LineString', coordinates: [a, b] })).attr('stroke', col).attr('stroke-dashoffset', null);
+  ctx.cityPinData = [{ ll: a, label: p.name, fill: '#16150f' }, { ll: b, label: twinName.replace(/^(near|in) /, ''), fill: col }];
+  ctx.cityFit = fitView([projection(a), projection(b)]);
+  // New city or emissions path: reframe. Same pair (e.g. a unit switch): keep wherever the reader has panned.
+  const key = `${p.name}|${p.country}|${state.cs}`, changed = key !== ctx.cityKey;
+  ctx.cityKey = key;
+  const svg = ctx.citySvg.interrupt();
+  drawPins(ctx.pins, ctx.cityPinData, ctx.cityT);
   const twinPin = ctx.pins.selectAll('g').filter((d, i) => i === 1).interrupt().style('opacity', 1);
-  if (animate && !GT.REDUCE) {
+  if (changed && animate && !GT.REDUCE) {
+    // Start close on the city, then pull back to fit the twin while the line draws out to it.
+    svg.call(ctx.cityZoom.transform, fitView([projection(a)], 55, 28, 10));
+    ctx.arcDrawing = true;
     const len = ctx.arc.node().getTotalLength();
     ctx.arc.attr('stroke-dasharray', `${len} ${len}`).attr('stroke-dashoffset', len)
-      .transition().duration(900).ease(d3.easeCubicInOut).attr('stroke-dashoffset', 0)
-      .on('end', () => ctx.arc.attr('stroke-dasharray', dash).attr('stroke-dashoffset', null));
-    twinPin.style('opacity', 0).transition().delay(800).duration(250).style('opacity', 1);
+      .transition().delay(250).duration(1500).ease(d3.easeCubicInOut).attr('stroke-dashoffset', 0)
+      .on('end', () => { ctx.arcDrawing = false; ctx.arc.attr('stroke-dashoffset', null); styleCityArc(); });
+    svg.transition().delay(250).duration(1500).call(ctx.cityZoom.transform, ctx.cityFit);
+    twinPin.style('opacity', 0).transition().delay(1550).duration(250).style('opacity', 1);
+  } else if (changed) {
+    svg.call(ctx.cityZoom.transform, ctx.cityFit);
+  } else {
+    styleCityArc();
   }
 
   const series = v => {
@@ -720,6 +767,15 @@ function drawNovel() {
     `even ignoring everything within 500 km of them. Hover a cell for its closest match.`);
 }
 
+// Zoom transform that fits projected points with some margin; at least minW × minH map units stay in view.
+function fitView(pts, minW = 170, minH = 85, kMax = 8) {
+  const [x0, x1] = d3.extent(pts, p => p[0]), [y0, y1] = d3.extent(pts, p => p[1]);
+  const k = Math.max(1, Math.min(kMax, MW / (Math.max(x1 - x0, minW) * 1.5), MH / (Math.max(y1 - y0, minH) * 1.5)));
+  const tx = Math.min(0, Math.max(MW - k * MW, MW / 2 - k * (x0 + x1) / 2));
+  const ty = Math.min(0, Math.max(MH - k * MH, MH / 2 - k * (y0 + y1) / 2));
+  return d3.zoomIdentity.translate(tx, ty).scale(k);
+}
+
 // ---------- section 5: the same city under all three emissions paths ----------
 function drawCompare(animate = false) {
   const p = state.city, rows = SCEN.map(s => twinFor(p, s));
@@ -727,6 +783,7 @@ function drawCompare(animate = false) {
   if (rows[0].offGrid) {
     d3.select('#cmp-summary').html(offGridMsg(p));
     ctx.cmpArcs.selectAll('path').remove(); ctx.cmpPins.selectAll('g').remove(); d3.select('#cmp-tiles').selectAll('div').remove();
+    ctx.cmpPinData = null; ctx.cmpKey = null;
     return;
   }
   const [lo, , hi] = rows, homeLL = [rows[0].home.lon, rows[0].home.lat];
@@ -741,24 +798,22 @@ function drawCompare(animate = false) {
     .attr('stroke', r => SCEN_INFO[r.s].color).attr('stroke-dasharray', r => r.novel ? '5 4' : null)
     .attr('d', r => geoPath({ type: 'LineString', coordinates: [homeLL, [r.twin.lon, r.twin.lat]] }));
   // Zoom to fit the city and its twins, so nearby twins don't pile up (at least ~1/5 of the map stays in view).
-  const pts = [homeLL, ...rows.map(r => [r.twin.lon, r.twin.lat])].map(p => projection(p));
-  const [x0, x1] = d3.extent(pts, p => p[0]), [y0, y1] = d3.extent(pts, p => p[1]);
-  const k = Math.max(1, Math.min(MW / (Math.max(x1 - x0, 170) * 1.5), MH / (Math.max(y1 - y0, 85) * 1.5)));
-  const tx = Math.min(0, Math.max(MW - k * MW, MW / 2 - k * (x0 + x1) / 2));
-  const ty = Math.min(0, Math.max(MH - k * MH, MH / 2 - k * (y0 + y1) / 2));
-  const zt = d3.zoomIdentity.translate(tx, ty).scale(k), moved = String(zt) !== ctx.cmpT;
-  ctx.cmpT = String(zt);
-  const dur = animate && moved && !GT.REDUCE ? 700 : 0;
-  ctx.cmpG.transition().duration(dur).ease(d3.easeCubicInOut).attr('transform', zt);
-  ctx.cmpPins.interrupt().style('opacity', dur ? 0 : 1);
-  if (dur) ctx.cmpPins.transition().delay(dur).duration(200).style('opacity', 1);
-
-  // One pin per distinct twin cell; scenarios whose twin is the home cell are named on the home pin.
+  // One pin per distinct twin cell, labeled with its scenarios and place; twins at home are named on the home pin.
   const words = rs => rs.map(r => SCEN_INFO[r.s].word).join(', ');
   const atHome = rows.filter(r => r.twin.i === r.home.i);
-  drawPins(ctx.cmpPins, [{ ll: homeLL, label: p.name + (atHome.length ? ` (${words(atHome)})` : ''), fill: '#16150f' },
+  ctx.cmpPinData = [{ ll: homeLL, label: p.name + (atHome.length ? ` (${words(atHome)})` : ''), fill: '#16150f' },
     ...d3.groups(rows.filter(r => r.twin.i !== r.home.i), r => r.twin.i).map(([, rs]) =>
-      ({ ll: [rs[0].twin.lon, rs[0].twin.lat], label: words(rs), fill: SCEN_INFO[rs[rs.length - 1].s].color }))], zt);
+      ({ ll: [rs[0].twin.lon, rs[0].twin.lat], label: `${words(rs)}: ${rs[0].twinName.replace(/^(near|in) /, '')}`,
+         fill: SCEN_INFO[rs[rs.length - 1].s].color }))];
+  ctx.cmpFit = fitView([homeLL, ...rows.map(r => [r.twin.lon, r.twin.lat])].map(pt => projection(pt)));
+  // New city: glide to fit it and its twins. Same city (scenario or unit switch): keep the reader's view.
+  const key = `${p.name}|${p.country}`;
+  if (key !== ctx.cmpKey) {
+    ctx.cmpKey = key;
+    const svg = ctx.cmpSvg.interrupt();
+    (animate && !GT.REDUCE ? svg.transition().duration(800).ease(d3.easeCubicInOut) : svg).call(ctx.cmpZoom.transform, ctx.cmpFit);
+  }
+  drawPins(ctx.cmpPins, ctx.cmpPinData, ctx.cmpT);
 
   const tNow = mean(D.present_clim.T[rows[0].home.i]);
   const t = d3.select('#cmp-tiles').selectAll('div.tile').data(rows, r => r.s).join(enter => {

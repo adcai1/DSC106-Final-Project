@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=12-08d">
+  <link rel="stylesheet" href="style.css?v=12-08g">
 </head>
 <body>
 <main>
@@ -37,11 +37,12 @@
   </div>
 
   <section class="chapter">
-    <h2>The planet is warming, and how much depends on us</h2>
-    <p>Climate models run the same Earth forward under different emissions paths. Scroll to follow global temperature from 1850 to 2100.</p>
-
     <div class="scrolly">
       <div class="scrolly-sticky">
+        <div class="scrolly-head">
+          <h2>The planet is warming, and how much depends on us</h2>
+          <p>Climate models run the same Earth forward under different emissions paths. Scroll to follow global temperature from 1850 to 2100.</p>
+        </div>
         <div class="scrolly-cards">
           <p class="scrolly-card">For about a century after 1850, global temperature barely moved: small ups and downs around the same average.</p>
           <p class="scrolly-card">Then the line turns upward. Today the world is already about <b data-gt="now"></b> warmer than in the late 1800s. The dashed lines mark the Paris Agreement&rsquo;s goal (<b data-gt="p15"></b>) and its limit (<b data-gt="p2"></b>).</p>
@@ -130,7 +131,16 @@
     </div>
 
     <p id="city-summary" class="summary" aria-live="polite"></p>
-    <svg id="city-map" role="img" aria-label="Map linking the city to its present-day climate twin"></svg>
+    <p class="zoom-hint zoom-hint-right">Drag to pan &middot; Ctrl/&#8984; + scroll, pinch, or double-click to zoom</p>
+    <div class="map-wrap">
+      <svg id="city-map" role="img" aria-label="Map linking the city to its present-day climate twin"></svg>
+      <div class="zoom-btns" role="group" aria-label="Zoom">
+        <button id="city-zoom-in" aria-label="Zoom in">+</button>
+        <button id="city-zoom-out" aria-label="Zoom out">&minus;</button>
+        <button id="city-zoom-fit" aria-label="Zoom to the city and its twin" title="City and its twin">&#8634;</button>
+        <button id="city-zoom-world" aria-label="Show the whole world" title="Whole world">&#127760;</button>
+      </div>
+    </div>
     <div id="city-key" class="line-key"></div>
     <div class="city-charts">
       <svg id="city-T" role="img" aria-label="Monthly temperature"></svg>
@@ -164,7 +174,16 @@
     <h2>The emissions path decides how far your climate moves</h2>
     <p>Which means the outcome is still ours to choose. Same city, three futures. Here is <span id="cmp-city">your city</span> under each emissions path. Pick a different city above and this updates.</p>
     <p id="cmp-summary" class="summary" aria-live="polite"></p>
-    <svg id="cmp-map" role="img" aria-label="Map of the city's climate twin under low, middle and high emissions"></svg>
+    <p class="zoom-hint zoom-hint-right">Drag to pan &middot; Ctrl/&#8984; + scroll, pinch, or double-click to zoom</p>
+    <div class="map-wrap">
+      <svg id="cmp-map" role="img" aria-label="Map of the city's climate twin under low, middle and high emissions"></svg>
+      <div class="zoom-btns" role="group" aria-label="Zoom">
+        <button id="cmp-zoom-in" aria-label="Zoom in">+</button>
+        <button id="cmp-zoom-out" aria-label="Zoom out">&minus;</button>
+        <button id="cmp-zoom-fit" aria-label="Zoom to the city and its twins" title="City and its twins">&#8634;</button>
+        <button id="cmp-zoom-world" aria-label="Show the whole world" title="Whole world">&#127760;</button>
+      </div>
+    </div>
     <div id="cmp-tiles" class="tiles cmp-tiles"></div>
     <p class="caption">Each arc runs from the city to its present-day climate twin under one emissions path; the map zooms to fit them. A dashed arc means even the best match is poor. Temperatures are the change in the city's yearly average, 2081&ndash;2100 vs 1995&ndash;2014.</p>
   </section>
@@ -191,6 +210,6 @@
 <div id="tooltip" class="tooltip" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0"></script>
-<script src="main.js?v=12-08d"></script>
+<script src="main.js?v=12-08g"></script>
 </body>
 </html>

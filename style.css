@@ -72,8 +72,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .zoom-hint { font-family: var(--sans); font-size: 12px; color: var(--muted); margin: 0 0 6px; }
 .map-wrap { position: relative; }
 #map, #city-map, #cmp-map, #novel-map, #gt-chart { width: 100%; height: auto; display: block; }
-#map { cursor: grab; touch-action: none; }
-#map:active { cursor: grabbing; }
+#map, #city-map, #cmp-map { cursor: grab; touch-action: none; }
+#map:active, #city-map:active, #cmp-map:active { cursor: grabbing; }
+#city-map .twin-arc { vector-effect: none; } /* scales with the zoom so the draw-on dash lines up; width is set per zoom in JS */
+.zoom-hint-right { text-align: right; }
 .zoom-btns { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; border: 1px solid var(--rule); border-radius: 7px; overflow: hidden; background: #fff; }
 .zoom-btns button { font: 16px/1 var(--sans); width: 32px; height: 32px; border: 0; border-bottom: 1px solid var(--rule); background: none; cursor: pointer; color: var(--ink-2); }
 .zoom-btns button:last-child { border-bottom: 0; }
@@ -110,8 +112,11 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Sticky panel (cards + chart) and invisible triggers share one grid cell, so the panel stays put while the triggers scroll past. */
 .scrolly { display: grid; margin: 8px 0 0; }
 .scrolly > * { grid-area: 1 / 1; }
-.scrolly-sticky { position: sticky; top: 10vh; align-self: start; z-index: 1; display: grid;
-  grid-template-columns: minmax(0, 320px) minmax(0, 1fr); grid-template-areas: "cards graphic"; gap: 32px; align-items: start; }
+.scrolly-sticky { position: sticky; top: 3vh; align-self: start; z-index: 1; display: grid; background: var(--paper);
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr); grid-template-areas: "head head" "cards graphic"; gap: 4px 32px; align-items: start; }
+.scrolly-head { grid-area: head; text-align: center; margin-bottom: 12px; }
+.scrolly-head h2 { margin: 0 0 6px; }
+.scrolly-head p { margin: 0 auto; max-width: 760px; font-size: 17px; color: var(--ink-2); }
 .scrolly-graphic { grid-area: graphic; }
 .scrolly-cards { grid-area: cards; display: grid; }
 .scrolly-card { grid-area: 1 / 1; align-self: start; position: relative; margin: 0; font: 18px/1.55 var(--sans); color: var(--ink);
@@ -160,7 +165,10 @@ footer { margin-top: 56px; font-size: 12px; color: var(--muted); border-top: 1px
   .hook-sub { font-size: 18px; }
   .hero > .controls { position: static; margin: 16px 0 0; } /* no room beside the title on small screens */
   .city-charts { grid-template-columns: 1fr; }
-  .scrolly-sticky { top: 0; grid-template-columns: 1fr; grid-template-areas: "graphic" "cards"; gap: 12px; padding-top: 8px; background: var(--paper); }
+  .scrolly-sticky { top: 0; grid-template-columns: 1fr; grid-template-areas: "head" "graphic" "cards"; gap: 8px; padding-top: 8px; }
+  .scrolly-head { margin-bottom: 0; }
+  .scrolly-head h2 { font-size: 21px; }
+  .scrolly-head p { font-size: 14px; line-height: 1.45; }
   .scrolly-step { height: 55vh; }
   .seg.months { flex-wrap: wrap; justify-content: center; }
   .control-month { flex-wrap: wrap; }
