@@ -53,6 +53,7 @@ const projection = d3.geoEqualEarth().fitExtent([[6, 6], [MW - 6, MH - 6]], { ty
 const geoPath = d3.geoPath(projection);
 const tooltip = d3.select('#tooltip');
 const REGIONS_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_50m_admin_1_states_provinces.geojson';
+const SMOOTH_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_50m_admin_0_countries.geojson';
 const COUNTRIES_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_admin_0_countries.geojson';
 
 Promise.all([d3.json('data/twins.json'), d3.json('data/places.json')]).then(([twins, places]) => {
@@ -169,7 +170,6 @@ function drawTiles() {
   }).style('border-top-color', d => SCEN_INFO[d.s].color).style('--c', d => SCEN_INFO[d.s].color)
     .attr('aria-label', d => `Highlight ${SCEN_INFO[d.s].word} emissions on the chart`)
     .on('click', (e, d) => { setFocus(ctx.gtFocus === d.s ? null : d.s); if (ctx.gtFocus) scrollToChart(); });
-  d3.selectAll('.show-all').on('click', () => setFocus(null));
   t.select('.num').text(d => fdT(d.val));
   t.select('.lab').html(d => `<b>${SCEN_INFO[d.s].word} emissions</b> (${SCEN_INFO[d.s].code})`);
   t.select('.desc').text(d => SCEN_INFO[d.s].desc);
@@ -409,6 +409,17 @@ function baseMap(sel, cls = 'city-cell') {
   const g = svg.append('g');
   g.append('path').attr('class', 'sphere').attr('d', geoPath({ type: 'Sphere' }));
   const cs = g.append('g').selectAll('path').data(cells).join('path').attr('class', cls).attr('d', cellPath);
+  // On the pin maps the cells are only a backdrop (pins sit at real coordinates), so swap in real
+  // coastlines and borders once they load; the grid stays if the request fails.
+  if (cls === 'city-cell') {
+    ctx.smoothLand ||= d3.json(SMOOTH_URL);
+    ctx.smoothLand.then(geo => {
+      const fs = geo.features.map(f => (d3.geoArea(f) > 2 * Math.PI ? { ...f, geometry: rewind(f.geometry) } : f));
+      const grid = cs.node().parentNode;
+      g.insert('path', () => grid).attr('class', 'land').attr('d', geoPath({ type: 'FeatureCollection', features: fs }));
+      grid.remove();
+    }).catch(err => console.warn('Coastlines not loaded:', err));
+  }
   return { svg, g, cs };
 }
 
@@ -646,18 +657,22 @@ function buildCity() {
   const onGrid = p => d3.range(-2, 3).some(i => d3.range(-2, 3).some(j =>
     (near.get(`${Math.round(p.lat / 2) + i},${Math.round(p.lon / 2) + j}`) || [])
       .some(c => d3.geoDistance([c.lon, c.lat], [p.lon, p.lat]) * 6371 <= 300)));
-  const dots = city.g.append('g').selectAll('circle').data([...byLabel.values()].filter(onGrid)).join('circle')
-    .attr('class', 'city-dot').attr('r', 1.6)
-    .attr('transform', d => `translate(${projection([d.lon, d.lat])})`)
+  const dotData = [...byLabel.values()].filter(onGrid), at = d => `translate(${projection([d.lon, d.lat])})`;
+  const dots = city.g.append('g').selectAll('circle').data(dotData).join('circle')
+    .attr('class', 'city-dot').attr('r', 2).attr('transform', at);
+  // Bigger invisible circles on top take the clicks, so the visible dots can keep a thin outline.
+  const hits = city.g.append('g').selectAll('circle').data(dotData).join('circle')
+    .attr('class', 'city-hit').attr('r', 4.5).attr('transform', at)
     .on('mousemove', (e, d) => showTip(e, `<b>${label(d)}</b><br>Click to see its climate twin`))
-    .on('mouseleave', () => tooltip.attr('hidden', true))
+    .on('mouseenter', (e, d) => dots.filter(x => x === d).classed('hot', true).raise())
+    .on('mouseleave', () => { tooltip.attr('hidden', true); dots.classed('hot', false); })
     .on('click', (e, d) => { tooltip.attr('hidden', true); d3.select('#city-input').property('value', label(d)); pick(d); });
   ctx.arc = city.g.append('path').attr('class', 'twin-arc');
   ctx.pins = city.svg.append('g'); // outside the zoom group so pins and labels keep their size
   ctx.cityT = d3.zoomIdentity;
   ctx.cityZoom = zoomable(city.svg, city.g, 'city', t => {
     ctx.cityT = t;
-    dots.attr('r', 1.6 / t.k); // same size on screen at any zoom
+    dots.attr('r', 2 / t.k); hits.attr('r', 4.5 / t.k); // same size on screen at any zoom
     styleCityArc();
     if (ctx.cityPinData) drawPins(ctx.pins, ctx.cityPinData, t);
   }, () => ctx.cityFit);
