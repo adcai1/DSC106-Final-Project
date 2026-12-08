@@ -48,8 +48,9 @@ h2 { font-size: 28px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01e
 #tiles .tile:hover { box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08); }
 #tiles .tile[aria-pressed="true"] { background: #fff; box-shadow: 0 0 0 2px var(--c); }
 #tiles.has-focus .tile[aria-pressed="false"] { opacity: 0.55; }
-.show-all { font: 500 12px var(--sans); border: 1px solid var(--ink); background: #fff; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-.show-all:hover { background: var(--panel); }
+.show-all, .random-btn { font: 500 12px var(--sans); border: 1px solid var(--ink); background: #fff; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.show-all:hover, .random-btn:hover { background: var(--panel); }
+.random-btn { font-size: 13px; padding: 7px 12px; }
 .line-key .show-all { margin-left: auto; }
 .todo-note, .stub { font-family: var(--sans); font-size: 14px; color: var(--ink-2); background: var(--panel);
   border-left: 3px solid var(--muted); padding: 12px 16px; border-radius: 0 6px 6px 0; max-width: 760px; }
@@ -76,7 +77,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .controls-center { justify-content: center; }
 .chapter-center > h2, .chapter-center > p:first-of-type { text-align: center; margin-left: auto; margin-right: auto; }
 .controls-center .control-month { flex-basis: 100%; justify-content: center; } /* own row, centered under Show + Emissions */
-#summary { text-align: center; margin-left: auto; margin-right: auto; }
+#summary, #city-summary { text-align: center; margin-left: auto; margin-right: auto; }
 
 .map-top { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; }
 .zoom-hint { font-family: var(--sans); font-size: 12px; color: var(--muted); margin: 0 0 6px; }
@@ -86,6 +87,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #map:active, #city-map:active, #cmp-map:active { cursor: grabbing; }
 #city-map .twin-arc { vector-effect: none; } /* scales with the zoom so the draw-on dash lines up; width is set per zoom in JS */
 .zoom-hint-right { text-align: right; }
+.zoom-hint-center { text-align: center; margin-left: auto; margin-right: auto; }
 .zoom-btns { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; border: 1px solid var(--rule); border-radius: 7px; overflow: hidden; background: #fff; }
 .zoom-btns button { font: 16px/1 var(--sans); width: 32px; height: 32px; border: 0; border-bottom: 1px solid var(--rule); background: none; cursor: pointer; color: var(--ink-2); }
 .zoom-btns button:last-child { border-bottom: 0; }

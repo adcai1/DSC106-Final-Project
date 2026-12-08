@@ -713,9 +713,18 @@ function buildCity() {
       if (first) { this.value = first.label; pick(first); this.blur(); }
     })
     // A filled box makes the browser list only the matching city, so empty it while the reader picks.
-    .on('focus', function () { this.placeholder = this.value || this.placeholder; this.value = ''; })
+    .on('focus', function () {
+      this.placeholder = this.value || this.placeholder; this.value = '';
+      clearTimeout(timer); seq++; // drop an unfinished lookup too
+      d3.select('#city-list').selectAll('option.geo').remove(); // old search results stay pickable by name, just not listed
+    })
     .on('blur', function () { if (!lookup(this.value.trim())) this.value = label(state.city); this.placeholder = 'Type any city…'; });
   d3.selectAll('#city-scen-seg button').on('click', function () { state.cs = this.dataset.s; drawCity(true); });
+  d3.select('#city-random').on('click', () => {
+    let d;
+    do d = dotData[Math.floor(Math.random() * dotData.length)]; while (d === state.city); // always a new place, on our grid
+    d3.select('#city-input').property('value', label(d)); pick(d);
+  });
 
   state.city = byLabel.get('San Diego, United States') || PLACES[0];
   d3.select('#city-input').property('value', label(state.city));

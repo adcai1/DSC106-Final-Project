@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=12-08m">
+  <link rel="stylesheet" href="style.css?v=12-08n">
 </head>
 <body>
 <main>
@@ -110,15 +110,16 @@
     <p class="caption" id="caption"></p>
   </section>
 
-  <section class="chapter">
+  <section class="chapter chapter-center">
     <h2>So what does this mean for your city?</h2>
     <p>Pick a city. We look for the place on Earth whose climate <em>today</em> (its monthly temperature and rainfall) best matches what that city is projected to have in 2081&ndash;2100. Any town works: we use the 2&deg; cell of land it falls in.</p>
 
-    <div class="controls" role="group" aria-label="City controls">
+    <div class="controls controls-center" role="group" aria-label="City controls">
       <div class="control">
         <label class="control-label" for="city-input">City</label>
         <input id="city-input" class="city-input" list="city-list" placeholder="Type any city&hellip;" autocomplete="off">
         <datalist id="city-list"></datalist>
+        <button type="button" id="city-random" class="random-btn">Take me somewhere random!</button>
       </div>
       <div class="control">
         <span class="control-label">Emissions</span>
@@ -131,7 +132,7 @@
     </div>
 
     <p id="city-summary" class="summary" aria-live="polite"></p>
-    <p class="zoom-hint zoom-hint-right">Drag to pan &middot; Ctrl/&#8984; + scroll, pinch, or double-click to zoom &middot; Click any dot to pick that city</p>
+    <p class="zoom-hint zoom-hint-center">Drag to pan &middot; Ctrl/&#8984; + scroll, pinch, or double-click to zoom &middot; Click any dot to pick that city</p>
     <div class="map-wrap">
       <svg id="city-map" role="img" aria-label="Map linking the city to its present-day climate twin"></svg>
       <div class="zoom-btns" role="group" aria-label="Zoom">
@@ -210,6 +211,6 @@
 <div id="tooltip" class="tooltip" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0"></script>
-<script src="main.js?v=12-08m"></script>
+<script src="main.js?v=12-08n"></script>
 </body>
 </html>
