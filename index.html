@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=12-08g">
+  <link rel="stylesheet" href="style.css?v=12-08k">
 </head>
 <body>
 <main>
@@ -61,8 +61,9 @@
     </div>
     <p class="caption" id="gt-caption"></p>
 
-    <p>The maps below use one of these models, GFDL-ESM4. Averaged over all land, it projects this much warming by 2081&ndash;2100, compared with 1995&ndash;2014:</p>
+    <p>The maps below use one of these models, GFDL-ESM4. Averaged over all land, it projects this much warming by 2081&ndash;2100, compared with 1995&ndash;2014. Click a path to highlight it on the chart above.</p>
     <div id="tiles" class="tiles"></div>
+    <button type="button" class="show-all" hidden>Show all emissions paths</button>
   </section>
 
   <!--(main interactive)-->
@@ -112,12 +113,12 @@
 
   <section class="chapter">
     <h2>So what does this mean for your city?</h2>
-    <p>Pick a city. We look for the place on Earth whose climate <em>today</em> (its monthly temperature and rainfall) best matches what that city is projected to have in 2081&ndash;2100.</p>
+    <p>Pick a city. We look for the place on Earth whose climate <em>today</em> (its monthly temperature and rainfall) best matches what that city is projected to have in 2081&ndash;2100. Any town works: we use the 2&deg; cell of land it falls in.</p>
 
     <div class="controls" role="group" aria-label="City controls">
       <div class="control">
         <label class="control-label" for="city-input">City</label>
-        <input id="city-input" class="city-input" list="city-list" placeholder="Start typing a city&hellip;" autocomplete="off">
+        <input id="city-input" class="city-input" list="city-list" placeholder="Type any city&hellip;" autocomplete="off">
         <datalist id="city-list"></datalist>
       </div>
       <div class="control">
@@ -131,7 +132,7 @@
     </div>
 
     <p id="city-summary" class="summary" aria-live="polite"></p>
-    <p class="zoom-hint zoom-hint-right">Drag to pan &middot; Ctrl/&#8984; + scroll, pinch, or double-click to zoom</p>
+    <p class="zoom-hint zoom-hint-right">Drag to pan &middot; Ctrl/&#8984; + scroll, pinch, or double-click to zoom &middot; Click any dot to pick that city</p>
     <div class="map-wrap">
       <svg id="city-map" role="img" aria-label="Map linking the city to its present-day climate twin"></svg>
       <div class="zoom-btns" role="group" aria-label="Zoom">
@@ -203,13 +204,13 @@
     Data: CMIP6 (NOAA public dataset on Google Cloud), GFDL-ESM4 r1i1p1f1, monthly <code>tas</code> and <code>pr</code>, regridded to 2&deg; land cells.
     Climate twins: computed with <code>scripts/match.py</code> (monthly temperature and rainfall, 10% rainfall &asymp; 1&deg;C).
     Scenario descriptions: IPCC Sixth Assessment Report (AR6), Working Group I.
-    Place names and country borders: Natural Earth (public domain). Built with D3.js.
+    Place names, country borders and states/provinces: Natural Earth (public domain). City search: Open-Meteo geocoding API. Built with D3.js.
   </footer>
 </main>
 
 <div id="tooltip" class="tooltip" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0"></script>
-<script src="main.js?v=12-08g"></script>
+<script src="main.js?v=12-08k"></script>
 </body>
 </html>

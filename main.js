@@ -44,7 +44,7 @@ const VARS = {
 };
 
 const state = { v: 'T', s: 'ssp585', m: 0, playing: null, city: null, cs: 'ssp585', ns: 'ssp585', u: 'us' };
-let D, PLACES, cells, cellSel, ctx = {};
+let D, PLACES, ALL_PLACES, cells, cellSel, ctx = {};
 const cache = new Map();
 
 // ---------- layout ----------
@@ -52,12 +52,13 @@ const MW = 860, MH = 430;
 const projection = d3.geoEqualEarth().fitExtent([[6, 6], [MW - 6, MH - 6]], { type: 'Sphere' });
 const geoPath = d3.geoPath(projection);
 const tooltip = d3.select('#tooltip');
+const REGIONS_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_50m_admin_1_states_provinces.geojson';
 const COUNTRIES_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_admin_0_countries.geojson';
 
 Promise.all([d3.json('data/twins.json'), d3.json('data/places.json')]).then(([twins, places]) => {
   D = twins;
-  PLACES = places.rows.map(([name, country, lat, lon, pop]) => ({ name, country, lat, lon, pop }))
-    .filter(p => p.pop >= 100000);
+  ALL_PLACES = places.rows.map(([name, country, lat, lon, pop]) => ({ name, country, lat, lon, pop }));
+  PLACES = ALL_PLACES.filter(p => p.pop >= 100000); // cities a reader is likely to know
   cells = D.cells.map(([lat, lon], i) => ({ i, lat, lon, w: Math.cos(lat * Math.PI / 180) }));
   d3.selectAll('button[data-s]').attr('title', function () { return SCEN_INFO[this.dataset.s].desc; });
   buildMap();
@@ -116,8 +117,16 @@ function placeName(c) {
   }
   const ll = `${Math.abs(c.lat)}°${c.lat >= 0 ? 'N' : 'S'}, ${Math.abs(c.lon)}°${c.lon >= 0 ? 'E' : 'W'}`;
   if (best) return { title: `near ${best.name}, ${best.country}`, ll };
+  // No well-known city nearby: name the state/province (where Natural Earth has them) and country,
+  // and give the nearest small town in the gray line.
   const country = ctx.country && ctx.country[c.i];
-  return country ? { title: `in ${country}`, ll } : { title: ll, ll: '' };
+  let region = ctx.region && ctx.region[c.i];
+  if (region && ctx.countryAdmin && region.admin !== ctx.countryAdmin[c.i]) region = null; // borrowed across a border
+  const where = region ? `${region.name}, ${country || region.admin}` : country;
+  const town = d3.least(ALL_PLACES.filter(p => Math.abs(p.lat - c.lat) < 4), p => d3.geoDistance([c.lon, c.lat], [p.lon, p.lat]));
+  const townKm = town ? d3.geoDistance([c.lon, c.lat], [town.lon, town.lat]) * 6371 : Infinity;
+  const sub = (townKm < 300 ? `near ${town.name} · ` : '') + ll;
+  return where ? { title: `in ${where}`, ll: sub } : { title: ll, ll: townKm < 300 ? `near ${town.name}, ${town.country}` : '' };
 }
 
 // Pins with labels; t is the map's zoom transform. Labels that would overlap are pushed down a line.
@@ -153,11 +162,14 @@ function drawHook() {
 
 function drawTiles() {
   const data = SCEN.map(s => ({ s, val: weightedMean(values('T', s, 0), cells) }));
-  const t = d3.select('#tiles').selectAll('div.tile').data(data).join(enter => {
-    const d = enter.append('div').attr('class', 'tile');
-    d.append('div').attr('class', 'num'); d.append('div').attr('class', 'lab'); d.append('div').attr('class', 'desc');
+  const t = d3.select('#tiles').selectAll('button.tile').data(data).join(enter => {
+    const d = enter.append('button').attr('type', 'button').attr('class', 'tile').attr('aria-pressed', false);
+    d.append('span').attr('class', 'num'); d.append('span').attr('class', 'lab'); d.append('span').attr('class', 'desc');
     return d;
-  }).style('border-top-color', d => SCEN_INFO[d.s].color);
+  }).style('border-top-color', d => SCEN_INFO[d.s].color).style('--c', d => SCEN_INFO[d.s].color)
+    .attr('aria-label', d => `Highlight ${SCEN_INFO[d.s].word} emissions on the chart`)
+    .on('click', (e, d) => { setFocus(ctx.gtFocus === d.s ? null : d.s); if (ctx.gtFocus) scrollToChart(); });
+  d3.selectAll('.show-all').on('click', () => setFocus(null));
   t.select('.num').text(d => fdT(d.val));
   t.select('.lab').html(d => `<b>${SCEN_INFO[d.s].word} emissions</b> (${SCEN_INFO[d.s].code})`);
   t.select('.desc').text(d => SCEN_INFO[d.s].desc);
@@ -247,7 +259,9 @@ function buildGT() {
 
   d3.select('#gt-key').html(`<span><i style="border-top-color:#4d4b44"></i><em>History (1850–2014)</em></span>` +
     SCEN.map(e => `<span><i style="border-top-color:${SCEN_INFO[e].color}"></i><em>${SCEN_INFO[e].word} emissions</em></span>`).join('') +
-    `<span><i class="swatch" style="background:#4d4b44;opacity:.25"></i><em>Range across models</em></span>`);
+    `<span><i class="swatch" style="background:#4d4b44;opacity:.25"></i><em>Range across models</em></span>` +
+    `<button type="button" class="show-all" hidden>Show all paths</button>`);
+  d3.selectAll('.show-all').on('click', () => setFocus(null)).attr('hidden', ctx.gtFocus ? null : true);
   setupScrolly();
 }
 
@@ -261,12 +275,37 @@ const GT_STEPS = [
 
 function gtStep(n) {
   const st = GT_STEPS[n], dur = GT.REDUCE ? 0 : 900;
+  ctx.gtStepN = n;
   d3.selectAll('.scrolly-card').classed('is-active', (d, i) => i === n).attr('aria-hidden', (d, i) => i !== n);
   ctx.gtClip.transition().duration(dur).ease(d3.easeCubicInOut).attr('width', ctx.gtX(st.to === 'now' ? GT.NOW : st.to) + 1);
-  ctx.gtBands.transition().duration(dur).style('opacity', st.bands ? 0.18 : 0);
-  ctx.gtLabels.transition().duration(dur).style('opacity', st.labels ? 1 : 0);
+  gtApply(dur);
   ctx.gtRefs.transition().duration(dur).style('opacity', st.refs ? 1 : 0);
   ctx.gtToday.transition().duration(dur).style('opacity', st.refs ? 1 : 0);
+}
+
+// Line, band and label opacity from the scroll step plus any path the reader picked with a tile.
+function gtApply(dur) {
+  const st = GT_STEPS[ctx.gtStepN || 0], f = ctx.gtFocus, on = k => !f || k === f || k === 'hist';
+  ctx.gtLines.transition().duration(dur).style('opacity', d => (on(d.k) ? 1 : 0.15));
+  ctx.gtBands.transition().duration(dur).style('opacity', d => (!st.bands ? 0 : !f ? 0.18 : d.k === f ? 0.3 : d.k === 'hist' ? 0.18 : 0));
+  ctx.gtLabels.transition().duration(dur).style('opacity', e => (!st.labels ? 0 : on(e) ? 1 : 0.25));
+}
+
+// Highlight one emissions path (or null for all) on the global chart.
+function setFocus(s) {
+  ctx.gtFocus = s;
+  d3.selectAll('#tiles .tile').attr('aria-pressed', d => d.s === s);
+  d3.select('#tiles').classed('has-focus', !!s);
+  d3.selectAll('.show-all').attr('hidden', s ? null : true);
+  if (ctx.gt) gtApply(GT.REDUCE ? 0 : 400);
+}
+
+// The tiles sit below the chart, so bring the finished chart (last scroll step, still pinned) back into view.
+function scrollToChart() {
+  if (!ctx.gt) return;
+  const sc = document.querySelector('.scrolly'), sticky = sc.querySelector('.scrolly-sticky');
+  const top = sc.getBoundingClientRect().top + scrollY + sc.offsetHeight - sticky.offsetHeight - parseFloat(getComputedStyle(sticky).top) - 2;
+  if (Math.abs(scrollY - top) > 40) scrollTo({ top, behavior: GT.REDUCE ? 'auto' : 'smooth' });
 }
 
 function setupScrolly() {
@@ -387,9 +426,17 @@ function buildMap() {
   d3.json(COUNTRIES_URL).then(geo => {
     const { d, owner } = cellBorders(geo);
     borders.attr('d', d);
-    ctx.country = owner.map(k => (k >= 0 ? geo.features[k].properties.NAME : null)); // names for cells with no nearby city
+    const short = { 'United States of America': 'United States' }; // match the city list's spelling
+    ctx.country = owner.map(k => (k >= 0 ? short[geo.features[k].properties.NAME] || geo.features[k].properties.NAME : null)); // names for cells with no nearby city
+    ctx.countryAdmin = owner.map(k => (k >= 0 ? geo.features[k].properties.ADMIN : null)); // matches the regions' "admin" 
     refresh();
   }).catch(err => console.warn('Country borders not loaded:', err));
+  // States/provinces for the large countries Natural Earth covers at this scale (US, Canada, Russia, Australia, ...).
+  d3.json(REGIONS_URL).then(geo => {
+    const owner = cellOwners(geo.features, 250);
+    ctx.region = owner.map(k => (k >= 0 ? { name: geo.features[k].properties.name, admin: geo.features[k].properties.admin } : null));
+    refresh();
+  }).catch(err => console.warn('States/provinces not loaded:', err));
   ctx.hoverRing = g.append('path').attr('class', 'hover-ring');
   ctx.maxG = svg.append('g'); // outside the zoom group so the label keeps its size
 
@@ -408,18 +455,25 @@ function buildMap() {
 // Country borders drawn along cell edges, so they line up with the 2° grid:
 // each cell takes the country containing its center, and an edge is drawn between
 // cells of different countries and between land and sea (the outer borders).
-function cellBorders(geo) {
-  const countries = geo.features.map(f => {
+// For each cell, the index of the feature containing its center. Cells whose center is in the sea take
+// the feature of the nearest assigned cell, if it is within maxKm.
+function cellOwners(features, maxKm = Infinity) {
+  const shapes = features.map(f => {
     if (d3.geoArea(f) > 2 * Math.PI) f = { ...f, geometry: rewind(f.geometry) }; // rings wound the wrong way cover the whole globe
     return { f, b: d3.geoBounds(f) };
   });
   const inBox = ([[x0, y0], [x1, y1]], lon, lat) => lat >= y0 && lat <= y1 && (x0 <= x1 ? lon >= x0 && lon <= x1 : lon >= x0 || lon <= x1);
-  const owner = cells.map(c => countries.findIndex(k => inBox(k.b, c.lon, c.lat) && d3.geoContains(k.f, [c.lon, c.lat])));
-  // Coastal cells whose center is in the sea: give them the country of the nearest assigned cell.
+  const owner = cells.map(c => shapes.findIndex(k => inBox(k.b, c.lon, c.lat) && d3.geoContains(k.f, [c.lon, c.lat])));
   const assigned = cells.filter(c => owner[c.i] >= 0);
   for (const c of cells) if (owner[c.i] < 0 && assigned.length) {
-    owner[c.i] = owner[d3.least(assigned, a => d3.geoDistance([a.lon, a.lat], [c.lon, c.lat])).i];
+    const a = d3.least(assigned, a => d3.geoDistance([a.lon, a.lat], [c.lon, c.lat]));
+    if (d3.geoDistance([a.lon, a.lat], [c.lon, c.lat]) * 6371 <= maxKm) owner[c.i] = owner[a.i];
   }
+  return owner;
+}
+
+function cellBorders(geo) {
+  const owner = cellOwners(geo.features);
 
   const g = D.grid_deg, h = g / 2, key = (lat, lon) => `${lat},${((lon + 540) % 360) - 180}`;
   const at = new Map(cells.map(c => [key(c.lat, c.lon), c]));
@@ -586,11 +640,24 @@ function buildCity() {
 
   const city = baseMap('#city-map');
   ctx.citySvg = city.svg;
+  // Every city in the list that is on our land grid, as a small dot: click one to pick it.
+  // Cells bucketed by 2° so the on-grid check (same 300 km rule as twinFor) only looks nearby.
+  const near = d3.group(cells, c => `${Math.round(c.lat / 2)},${Math.round(c.lon / 2)}`);
+  const onGrid = p => d3.range(-2, 3).some(i => d3.range(-2, 3).some(j =>
+    (near.get(`${Math.round(p.lat / 2) + i},${Math.round(p.lon / 2) + j}`) || [])
+      .some(c => d3.geoDistance([c.lon, c.lat], [p.lon, p.lat]) * 6371 <= 300)));
+  const dots = city.g.append('g').selectAll('circle').data([...byLabel.values()].filter(onGrid)).join('circle')
+    .attr('class', 'city-dot').attr('r', 1.6)
+    .attr('transform', d => `translate(${projection([d.lon, d.lat])})`)
+    .on('mousemove', (e, d) => showTip(e, `<b>${label(d)}</b><br>Click to see its climate twin`))
+    .on('mouseleave', () => tooltip.attr('hidden', true))
+    .on('click', (e, d) => { tooltip.attr('hidden', true); d3.select('#city-input').property('value', label(d)); pick(d); });
   ctx.arc = city.g.append('path').attr('class', 'twin-arc');
   ctx.pins = city.svg.append('g'); // outside the zoom group so pins and labels keep their size
   ctx.cityT = d3.zoomIdentity;
   ctx.cityZoom = zoomable(city.svg, city.g, 'city', t => {
     ctx.cityT = t;
+    dots.attr('r', 1.6 / t.k); // same size on screen at any zoom
     styleCityArc();
     if (ctx.cityPinData) drawPins(ctx.pins, ctx.cityPinData, t);
   }, () => ctx.cityFit);
@@ -602,15 +669,37 @@ function buildCity() {
   ctx.cmpZoom = zoomable(cmp.svg, cmp.g, 'cmp', t => { ctx.cmpT = t; if (ctx.cmpPinData) drawPins(ctx.cmpPins, ctx.cmpPinData, t); },
     () => ctx.cmpFit);
 
-  const label = p => `${p.name}, ${p.country}`;
+  const label = p => p.label || `${p.name}, ${p.country}`;
+  // Places looked up by name (see searchPlaces), keyed by the label shown in the list.
+  const found = new Map(), lookup = v => byLabel.get(v) || found.get(v);
+  const pick = p => { if (p && p !== state.city) { state.city = p; drawCity(true); } };
+  let timer = 0, seq = 0;
   d3.select('#city-input')
     .on('input change', function () {
-      const p = byLabel.get(this.value.trim());
-      if (p && p !== state.city) { state.city = p; drawCity(true); }
+      const v = this.value.trim(), p = lookup(v);
+      if (p) return pick(p);
+      clearTimeout(timer);
+      if (v.length < 3) return;
+      // Not in our list: ask a geocoder after a short pause in typing; only the newest answer is used.
+      const mine = ++seq;
+      timer = setTimeout(() => searchPlaces(v).then(hits => {
+        if (mine !== seq) return;
+        for (const h of hits) found.set(h.label, h);
+        const opts = d3.select('#city-list').selectAll('option.geo').data(hits.map(h => h.label), d => d)
+          .join('option').attr('class', 'geo').attr('value', d => d);
+        d3.select('#city-list').node().prepend(...opts.nodes()); // looked-up places first
+      }), 300);
+    })
+    .on('keydown', function (e) {
+      // Enter on a typed name: take the first looked-up match for it.
+      if (e.key !== 'Enter') return;
+      const v = this.value.trim().toLowerCase();
+      const first = lookup(this.value.trim()) || [...found.values()].find(h => h.label.toLowerCase().startsWith(v));
+      if (first) { this.value = first.label; pick(first); this.blur(); }
     })
     // A filled box makes the browser list only the matching city, so empty it while the reader picks.
     .on('focus', function () { this.placeholder = this.value || this.placeholder; this.value = ''; })
-    .on('blur', function () { if (!byLabel.has(this.value.trim())) this.value = label(state.city); this.placeholder = 'Start typing a city…'; });
+    .on('blur', function () { if (!lookup(this.value.trim())) this.value = label(state.city); this.placeholder = 'Type any city…'; });
   d3.selectAll('#city-scen-seg button').on('click', function () { state.cs = this.dataset.s; drawCity(true); });
 
   state.city = byLabel.get('San Diego, United States') || PLACES[0];
@@ -622,6 +711,18 @@ function styleCityArc() {
   const k = ctx.cityT.k;
   ctx.arc.style('stroke-width', 2.5 / k); // style, not attr: the CSS width would win over an attribute
   if (!ctx.arcDrawing) ctx.arc.attr('stroke-dasharray', ctx.arcNovel ? `${5 / k} ${4 / k}` : null);
+}
+
+// Look up any town by name (Open-Meteo's free geocoder). Only the coordinates are used: the climate
+// still comes from our data, at the 2° cell nearest the town. Offline or failed lookups just return nothing.
+const GEOCODER = 'https://geocoding-api.open-meteo.com/v1/search';
+function searchPlaces(q) {
+  return d3.json(`${GEOCODER}?name=${encodeURIComponent(q)}&count=8&language=en&format=json`)
+    .then(r => (r.results || []).filter(h => h.latitude != null).map(h => ({
+      name: h.name, country: h.country || '', lat: h.latitude, lon: h.longitude, pop: h.population || 0,
+      label: [h.name, h.admin1, h.country].filter((x, i, a) => x && a.indexOf(x) === i).join(', '),
+    })))
+    .catch(() => []);
 }
 
 // Nearest land cell to a place, and its present-day twin under scenario s. offGrid: city too far from any land cell.
