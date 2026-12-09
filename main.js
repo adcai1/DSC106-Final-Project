@@ -414,7 +414,8 @@ function hoverGT(e) {
 function nearestPath(year, py) {
   const st = GT_STEPS[ctx.gtStepN || 0], drawn = st.to === 'now' ? GT.NOW : st.to;
   if (year <= 2014 || year > drawn) return null;
-  const hit = SCEN.map(s => ({ s, d: Math.abs(ctx.gtY(ctx.gt[s].find(d => d.year === year)?.mid ?? Infinity) - py) }))
+  // Same y as the drawn median line, which is in display units (°F or °C).
+  const hit = SCEN.map(s => ({ s, d: Math.abs(ctx.gtY(U().dt(ctx.gt[s].find(d => d.year === year)?.mid ?? Infinity)) - py) }))
     .filter(h => h.d <= 12);
   return hit.length ? d3.least(hit, h => h.d).s : null;
 }
