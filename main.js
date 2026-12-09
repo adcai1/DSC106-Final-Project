@@ -257,13 +257,19 @@ function buildGT() {
     .attr('fill', e => SCEN_INFO[e].color).attr('x', W - M.r + 6).attr('dy', '0.32em');
   ctx.gtRule = svg.append('line').attr('class', 'gt-rule').attr('y1', M.t).attr('y2', H - M.b).style('display', 'none');
   svg.append('rect').attr('x', M.l).attr('y', M.t).attr('width', W - M.l - M.r).attr('height', H - M.t - M.b).attr('fill', 'transparent')
-    .on('mousemove', hoverGT).on('mouseleave', () => { tooltip.attr('hidden', true); ctx.gtRule.style('display', 'none'); });
+    .on('mousemove', hoverGT).on('mouseleave', () => { tooltip.attr('hidden', true); ctx.gtRule.style('display', 'none'); })
+    // Clicking a path isolates it, like its tile below; clicking it again shows all paths.
+    .on('click', function (e) {
+      const [px, py] = d3.pointer(e), s = nearestPath(Math.round(ctx.gtX.invert(px)), py);
+      if (s) { setFocus(ctx.gtFocus === s ? null : s); hoverGT.call(this, e); }
+    });
+  ctx.gtLabels.style('cursor', 'pointer').on('click', (e, s) => { if (GT_STEPS[ctx.gtStepN || 0].labels) setFocus(ctx.gtFocus === s ? null : s); });
 
   d3.select('#gt-key').html(`<span><i style="border-top-color:#4d4b44"></i><em>History (1850–2014)</em></span>` +
     SCEN.map(e => `<span><i style="border-top-color:${SCEN_INFO[e].color}"></i><em>${SCEN_INFO[e].Word} emissions</em></span>`).join('') +
     `<span><i class="swatch" style="background:#4d4b44;opacity:.25"></i><em>Range across models</em></span>` +
-    `<button type="button" class="show-all" hidden>Show all paths</button>`);
-  d3.selectAll('.show-all').on('click', () => setFocus(null)).attr('hidden', ctx.gtFocus ? null : true);
+    `<button type="button" class="show-all">Show all paths</button>`);
+  d3.selectAll('.show-all').on('click', () => setFocus(null)).style('visibility', ctx.gtFocus ? null : 'hidden');
   setupScrolly();
 }
 
@@ -298,7 +304,7 @@ function setFocus(s) {
   ctx.gtFocus = s;
   d3.selectAll('#tiles .tile').attr('aria-pressed', d => d.s === s);
   d3.select('#tiles').classed('has-focus', !!s);
-  d3.selectAll('.show-all').attr('hidden', s ? null : true);
+  d3.selectAll('.show-all').style('visibility', s ? null : 'hidden'); // keeps its space so the chart doesn't jump
   if (ctx.gt) gtApply(GT.REDUCE ? 0 : 400);
 }
 
@@ -388,13 +394,29 @@ function drawGT() {
     `The maps below use GFDL-ESM4, which warms less than most of these models.`);
 }
 
+// Hover shows only what the scroll has drawn so far (and only the isolated path, if one is picked).
 function hoverGT(e) {
-  const gt = ctx.gt, year = Math.round(ctx.gtX.invert(d3.pointer(e)[0]));
+  const gt = ctx.gt, [px, py] = d3.pointer(e), year = Math.round(ctx.gtX.invert(px));
+  const st = GT_STEPS[ctx.gtStepN || 0], drawn = st.to === 'now' ? GT.NOW : st.to;
+  const hide = () => { tooltip.attr('hidden', true); ctx.gtRule.style('display', 'none'); d3.select(this).style('cursor', null); };
+  if (year > drawn) return hide();
   const at = k => gt[k].find(d => d.year === year);
   const row = (label, d, color) => d ? `<br><span style="color:${color}">●</span> ${label}: <b>${fdT(d.mid)}</b> (${fdT(d.lo)} to ${fdT(d.hi)})` : '';
+  const near = nearestPath(year, py);
+  d3.select(this).style('cursor', near ? 'pointer' : null);
   ctx.gtRule.style('display', null).attr('x1', ctx.gtX(year)).attr('x2', ctx.gtX(year));
   showTip(e, `<b>${year}</b>` + (year <= 2014 ? row('History (model runs)', at('hist'), '#4d4b44')
-    : SCEN.map(s => row(`${SCEN_INFO[s].Word} emissions`, at(s), SCEN_INFO[s].color)).join('')));
+    : SCEN.filter(s => !ctx.gtFocus || s === ctx.gtFocus || s === near).map(s => row(`${SCEN_INFO[s].Word} emissions`, at(s), SCEN_INFO[s].color)).join('')) +
+    (near ? `<br><span style="color:#7d7a70">Click to ${ctx.gtFocus === near ? 'show all paths' : `show only ${SCEN_INFO[near].word} emissions`}</span>` : ''));
+}
+
+// The emissions path whose line passes within ~12px of the pointer at this year, if any (after 2014, once drawn).
+function nearestPath(year, py) {
+  const st = GT_STEPS[ctx.gtStepN || 0], drawn = st.to === 'now' ? GT.NOW : st.to;
+  if (year <= 2014 || year > drawn) return null;
+  const hit = SCEN.map(s => ({ s, d: Math.abs(ctx.gtY(ctx.gt[s].find(d => d.year === year)?.mid ?? Infinity) - py) }))
+    .filter(h => h.d <= 12);
+  return hit.length ? d3.least(hit, h => h.d).s : null;
 }
 
 // ---------- section 2: map ----------
